@@ -321,6 +321,8 @@
 		E5JB10004 /* hmm_model.utf8 in Resources */ = {isa = PBXBuildFile; fileRef = E5JB00015 /* hmm_model.utf8 */; };
 		E5K000002 /* ChatTurnScreenshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5K000012 /* ChatTurnScreenshot.swift */; };
 		E5KIMI0A1 /* KimiOAuthRefreshCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5KIMIR01 /* KimiOAuthRefreshCoordinator.swift */; };
+		E5WB0A01 /* WorkBuddyOAuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5WBR001 /* WorkBuddyOAuthManager.swift */; };
+		E5WB0A02 /* WorkBuddyTokenStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5WBR002 /* WorkBuddyTokenStorage.swift */; };
 		E5KIMI0B1 /* KimiDeviceFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5KIMIR02 /* KimiDeviceFlow.swift */; };
 		E5KIMI0C1 /* KimiOAuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5KIMIR03 /* KimiOAuthManager.swift */; };
 		E5KIMI0D1 /* KimiModelsAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5KIMIR04 /* KimiModelsAPI.swift */; };
@@ -1118,6 +1120,8 @@
 		E5JB00015 /* hmm_model.utf8 */ = {isa = PBXFileReference; lastKnownFileType = text; name = hmm_model.utf8; path = Resources/hmm_model.utf8; sourceTree = "<group>"; };
 		E5K000012 /* ChatTurnScreenshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTurnScreenshot.swift; sourceTree = "<group>"; };
 		E5KIMIR01 /* KimiOAuthRefreshCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KimiOAuthRefreshCoordinator.swift; path = Providers/Kimi/OAuth/KimiOAuthRefreshCoordinator.swift; sourceTree = SOURCE_ROOT; };
+		E5WBR001 /* WorkBuddyOAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkBuddyOAuthManager.swift; path = Providers/WorkBuddy/OAuth/WorkBuddyOAuthManager.swift; sourceTree = SOURCE_ROOT; };
+		E5WBR002 /* WorkBuddyTokenStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkBuddyTokenStorage.swift; path = Providers/WorkBuddy/WorkBuddyTokenStorage.swift; sourceTree = SOURCE_ROOT; };
 		E5KIMIR02 /* KimiDeviceFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KimiDeviceFlow.swift; path = Providers/Kimi/OAuth/KimiDeviceFlow.swift; sourceTree = SOURCE_ROOT; };
 		E5KIMIR03 /* KimiOAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KimiOAuthManager.swift; path = Providers/Kimi/OAuth/KimiOAuthManager.swift; sourceTree = SOURCE_ROOT; };
 		E5KIMIR04 /* KimiModelsAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KimiModelsAPI.swift; path = Providers/Kimi/KimiModelsAPI.swift; sourceTree = SOURCE_ROOT; };
@@ -1800,6 +1804,15 @@
 			path = Anthropic;
 			sourceTree = "<group>";
 		};
+		E5WB00001 /* WorkBuddy */ = {
+			isa = PBXGroup;
+			children = (
+				E5WBR001 /* WorkBuddyOAuthManager.swift */,
+				E5WBR002 /* WorkBuddyTokenStorage.swift */,
+			);
+			name = WorkBuddy;
+			sourceTree = "<group>";
+		};
 		E52000032 /* OAuth */ = {
 			isa = PBXGroup;
 			children = (
@@ -1809,6 +1822,7 @@
 				E5KIMIR02 /* KimiDeviceFlow.swift */,
 				E5KIMIR03 /* KimiOAuthManager.swift */,
 				E5KIMIR04 /* KimiModelsAPI.swift */,
+				E5WB00001 /* WorkBuddy */,
 			);
 			path = OAuth;
 			sourceTree = "<group>";
@@ -3149,6 +3163,8 @@
 				E5KIMI0B1 /* KimiDeviceFlow.swift in Sources */,
 				E5KIMI0C1 /* KimiOAuthManager.swift in Sources */,
 				E5KIMI0D1 /* KimiModelsAPI.swift in Sources */,
+				E5WB0A01 /* WorkBuddyOAuthManager.swift in Sources */,
+				E5WB0A02 /* WorkBuddyTokenStorage.swift in Sources */,
 				E52000009 /* AnthropicModelsAPI.swift in Sources */,
 				E53000001 /* AIChatViewModel.swift in Sources */,
 				E5VMA0001 /* AIChatViewModel+Attachments.swift in Sources */,
