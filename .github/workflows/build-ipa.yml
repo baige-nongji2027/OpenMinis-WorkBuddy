@@ -123,7 +123,10 @@ jobs:
           set -o pipefail
           ./deps/build_rclone_ios.sh 2>&1 | tee rclone.log || {
             echo "::error title=Build rclone failed::exit $?"
-            tail -25 rclone.log | while IFS= read -r l; do echo "::error title=rclone::${l:0:400}"; done | tail -15
+            # show the last 40 lines: go build errors are usually near the end
+            tail -40 rclone.log | grep -vE "^go: downloading" | while IFS= read -r l; do echo "::error title=rclone::${l:0:500}"; done | tail -25
+            # also show first error-looking lines anywhere in the log
+            grep -inE "error|failed|undefined|cannot" rclone.log | head -10 | while IFS= read -r l; do echo "::error title=rclone-hit::${l:0:500}"; done
             exit 1
           }
           echo "::notice title=rclone-products::$(ls deps/frameworks/ 2>&1 | tr '\n' ' ' | cut -c1-380)"
