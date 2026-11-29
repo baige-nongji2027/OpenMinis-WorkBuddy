@@ -52,7 +52,15 @@ jobs:
         run: ./deps/build_ish.sh
 
       - name: Prepare Alpine rootfs
-        run: ./deps/prepare_alpine_rootfs.sh
+        run: |
+          set -o pipefail
+          ./deps/prepare_alpine_rootfs.sh 2>&1 | tee rootfs.log || {
+            echo "::error title=prepare_alpine_rootfs failed::last 30 lines follow"
+            tail -30 rootfs.log | sed 's/%/%%/g' | while IFS= read -r l; do
+              echo "::error title=rootfs log::${l:0:400}"
+            done | tail -20
+            exit 1
+          }
 
       - name: Build rclone
         run: ./deps/build_rclone_ios.sh
