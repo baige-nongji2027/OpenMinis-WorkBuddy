@@ -116,6 +116,7 @@ jobs:
 
       - name: Build app (unsigned)
         run: |
+          set -o pipefail
           xcodebuild -project src/ios/Minis.xcodeproj -scheme Minis \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
@@ -126,13 +127,20 @@ jobs:
               exit 1
             }
           echo "::notice title=xcodebuild::succeeded"
-          ls build/DD/Build/Products/Release-iphoneos/ || true
+          echo "::notice title=products::$(ls build/DD/Build/Products/Release-iphoneos/ 2>&1 | tr '\n' ' ' | cut -c1-380)"
+          echo "::notice title=dd-tree::$(find build/DD -maxdepth 3 -name '*.app' -o -maxdepth 3 -name 'Products' 2>/dev/null | tr '\n' ' ' | cut -c1-380)"
 
       - name: Package IPA (TrollStore, ldid ad-hoc)
         run: |
-          APP=$(find build/DD/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          set -o pipefail
+          APP=$(find build/DD/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' 2>/dev/null | head -1)
+          if [ -z "$APP" ]; then
+            # fall back: search the whole derived data for an app bundle
+            APP=$(find build/DD -type d -name '*.app' 2>/dev/null | grep -iv dSYMs | head -1)
+            echo "::notice title=app-fallback::$APP"
+          fi
           echo "App bundle: $APP"
-          test -n "$APP" || { echo "::error title=No .app found::Release-iphoneos empty"; exit 1; }
+          test -n "$APP" || { echo "::error title=No .app found::see products/dd-tree notices above"; exit 1; }
           ENT_FILE="src/ios/Minis.entitlements"
           if [ -f "$ENT_FILE" ]; then
             find "$APP" -type f | while read -r m; do
