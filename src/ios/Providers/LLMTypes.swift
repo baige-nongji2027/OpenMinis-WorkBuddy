@@ -586,6 +586,29 @@ struct LLMModel: Equatable, Hashable, Identifiable, Sendable, Codable {
         modelId == gptImage25Sunburst.id || modelId == gptImage25Flare.id
     }
 
+    // MARK: - WorkBuddy (CodeBuddy China plan)
+    static let workBuddyAuto = LLMModel(
+        id: "auto", displayName: "Auto", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyHy4Preview = LLMModel(
+        id: "hy4-preview-f", displayName: "Hy4 preview", provider: "workbuddy",
+        contextWindow: 1_000_000, supportsReasoning: true)
+    static let workBuddyDeepSeekV3 = LLMModel(
+        id: "deepseek-v3", displayName: "DeepSeek V3", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyDeepSeekV32 = LLMModel(
+        id: "deepseek-v3-2-volc", displayName: "DeepSeek V3.2", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyGlm52 = LLMModel(
+        id: "glm-5.2", displayName: "GLM 5.2", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyGlm53Flash = LLMModel(
+        id: "glm-5.3-flash", displayName: "GLM 5.3 Flash", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyKimiK25 = LLMModel(
+        id: "kimi-k2.5", displayName: "Kimi K2.5", provider: "workbuddy", contextWindow: 168_000)
+
+    static let allWorkBuddy: [LLMModel] = [
+        .workBuddyAuto, .workBuddyHy4Preview,
+        .workBuddyDeepSeekV3, .workBuddyDeepSeekV32,
+        .workBuddyGlm52, .workBuddyGlm53Flash, .workBuddyKimiK25,
+    ]
+
     static let allOpenAI: [LLMModel] = [
         .gpt54, .gpt52, .gpt5, .gpt41,
         .gpt4o, .gpt4oMini,

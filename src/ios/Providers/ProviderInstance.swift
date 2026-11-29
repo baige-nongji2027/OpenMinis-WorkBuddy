@@ -349,6 +349,10 @@ struct ProviderInstance: Identifiable, Codable, Hashable {
             return ProviderKeychainHelper.loadOAuthToken(
                 instanceId: id, as: KimiTokenStorage.self, caller: "hasAnyCredential"
             ) != nil
+        case .workBuddy:
+            return ProviderKeychainHelper.loadOAuthToken(
+                instanceId: id, as: WorkBuddyTokenStorage.self, caller: "hasAnyCredential"
+            )?.accessToken.isEmpty == false
         case .githubCopilot:
             // [T-copilot-provider] The GitHub token is the credential; the
             // session token is derived and may legitimately be absent.

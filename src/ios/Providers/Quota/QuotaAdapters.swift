@@ -27,7 +27,7 @@ import Foundation
 struct QuotaInstanceDescriptor: Sendable, Equatable {
     enum ProviderKind: String, Sendable {
         case openAI, anthropic, gemini, antigravity, openRouter, openAIResponses
-        case xAI, kimiCode, githubCopilot, unsupported
+        case xAI, kimiCode, githubCopilot, workBuddy, unsupported
     }
 
     var instanceId: String
@@ -75,6 +75,7 @@ enum QuotaVendorDetector {
         case .xAI: return .xAI
         case .kimiCode: return .kimiCode
         case .githubCopilot: return .githubCopilot
+        case .workBuddy: return .customRelay
         case .unsupported: return .unknown
         }
     }

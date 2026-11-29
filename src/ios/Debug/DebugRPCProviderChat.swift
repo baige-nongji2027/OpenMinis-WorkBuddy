@@ -43,6 +43,7 @@ enum DebugRPCProvider {
             case .kimiCode: supportedCreds = ["oauth"]
             // [T-copilot-provider] OAuth only — there is no API-key form.
             case .githubCopilot: supportedCreds = ["oauth"]
+            case .workBuddy: supportedCreds = ["oauth"]
             case .unsupported: supportedCreds = []
             }
             let customBaseSupported: Bool

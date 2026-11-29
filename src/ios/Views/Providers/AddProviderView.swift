@@ -623,6 +623,7 @@ struct AddProviderView: View {
                     let creds = availableCredentials(for: type)
                     ForEach(creds, id: \.self) { cred in
                         Button {
+                            if selectedType == .workBuddy { appendV1SuffixInput = false }
                             selectedCredential = cred
                         } label: {
                             HStack(spacing: 12) {
@@ -991,6 +992,7 @@ struct AddProviderView: View {
         case .openAIResponses: return "https://api.openai.com"
         case .xAI: return "https://api.x.ai/v1"
         case .kimiCode: return "https://api.kimi.com/coding"
+        case .workBuddy: return "https://copilot.tencent.com/v2"
         case .githubCopilot: return CopilotConstants.apiBaseURL
         default: return "https://api.example.com"
         }
@@ -1080,6 +1082,7 @@ struct AddProviderView: View {
             // [T-copilot-provider] Same shape — the device flow lives in
             // CopilotDeviceLoginSheet so the risk notice is shown before it starts.
             case .githubCopilot: break
+            case .workBuddy: try await WorkBuddyOAuthManager.shared.login(instanceId: pendingInstanceId)
             case .unsupported: break // free / unsupported — no OAuth
             }
             oauthAuthTime = Date()
@@ -1111,6 +1114,8 @@ struct AddProviderView: View {
             token = ProviderKeychainHelper.loadOAuthToken(instanceId: pendingInstanceId, as: XAITokenStorage.self)?.accessToken
         case .kimiCode:
             token = ProviderKeychainHelper.loadOAuthToken(instanceId: pendingInstanceId, as: KimiTokenStorage.self)?.accessToken
+        case .workBuddy:
+            token = WorkBuddyOAuthManager.shared.maskedToken(instanceId: pendingInstanceId)
         case .githubCopilot:
             // The GitHub token is the credential worth showing; the session
             // token is derived and rotates every ~25 minutes.
@@ -1210,6 +1215,7 @@ struct AddProviderView: View {
         case .openAIResponses: return "sk-..."
         case .xAI: return "xai-..."
         case .kimiCode: return "" // OAuth only
+        case .workBuddy: return "" // OAuth only
         case .githubCopilot: return "" // OAuth only
         case .unsupported: return ""
         }
@@ -1256,6 +1262,8 @@ struct AddProviderView: View {
         // path and fails with no explanation.
         case .githubCopilot:
             return [.oauth]
+        case .workBuddy:
+            return [.oauth]
         case .openAIResponses, .gemini:
             return [.apiKey]
         default:
@@ -1289,6 +1297,8 @@ struct AddProviderView: View {
             return AppLocalized("Sign in with your Kimi Code / Coding Plan subscription.")
         case (.kimiCode, .apiKey):
             return AppLocalized("Use a Kimi Coding API key.")
+        case (.workBuddy, .oauth):
+            return AppLocalized("使用 WorkBuddy / CodeBuddy 账号登录")
         case (.githubCopilot, _):
             // [T-copilot-provider] The risk warning belongs where the user
             // decides, not only inside the sign-in sheet.

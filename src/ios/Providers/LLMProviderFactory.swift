@@ -78,6 +78,8 @@ enum LLMProviderFactory {
             return openCode(makeKimiProvider(instance: instance, model: entry.model))
         case .githubCopilot:
             return openCode(makeCopilotProvider(instance: instance, model: entry.model))
+        case .workBuddy:
+            return makeWorkBuddyProvider(instance: instance, model: entry.model)
         case .unsupported:
             throw FactoryError.voiceOnlyProvider
         }
@@ -283,6 +285,29 @@ enum LLMProviderFactory {
             provider.quotaInstanceId = iid
             return provider
         }
+    }
+
+    /// WorkBuddy chat is OpenAI-compatible at /v2/chat/completions on
+    /// https://copilot.tencent.com. appendV1Suffix MUST stay false: the
+    /// provider already points at the versioned base URL.
+    static func makeWorkBuddyProvider(instance: ProviderInstance, model: LLMModel) async -> OpenAIProvider {
+        let token: String
+        switch instance.credentialType {
+        case .oauth:
+            do { token = try await WorkBuddyOAuthManager.shared.validAccessToken(instanceId: instance.id) }
+            catch { token = "" }
+        case .apiKey:
+            token = ProviderKeychainHelper.loadAPIKey(instanceId: instance.id) ?? ""
+        }
+        let p = OpenAIProvider(
+            apiKey: token,
+            model: model,
+            customBaseURL: "https://copilot.tencent.com/v2",
+            appendV1Suffix: false
+        )
+        p.providerInstanceId = instance.id
+        p.useOpenRouterCompat = true   // use max_tokens; drop stream_options
+        return applyAzure(applyCustomUserAgent(p, instance: instance), instance: instance)
     }
 
     static func makeOpenRouterProvider(instance: ProviderInstance, model: LLMModel) -> OpenAIProvider {
