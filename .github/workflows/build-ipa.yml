@@ -70,10 +70,19 @@ jobs:
           ls -l /usr/local/bin | grep lld || echo "::error title=symlink::failed"
           command -v ld.lld >/dev/null && echo "::notice title=ldlld-after::$(command -v ld.lld)" || echo "::error title=ldlld-after::STILL NOT FOUND"
           ld.lld --version
-          # Go for rclone (BUILDING.md wants 1.25+)
-          command -v go || { echo "::error title=go-missing::installing"; }
+          # Go for rclone: go.mod requires 1.25.5+. Runner's brew go may be
+          # older, so install go and fail loudly on a too-old toolchain.
           if ! command -v go >/dev/null; then
             brew install go
+          fi
+          GOVER="$(go version | grep -oE 'go[0-9]+\.[0-9]+' | head -1 | tr -d 'go')"
+          echo "::notice title=go-version::$GOVER"
+          GO_MAJOR=$(echo "$GOVER" | cut -d. -f1); GO_MINOR=$(echo "$GOVER" | cut -d. -f2)
+          if [ "$GO_MAJOR" -lt 1 ] || { [ "$GO_MAJOR" -eq 1 ] && [ "$GO_MINOR" -lt 25 ]; }; then
+            echo "::error title=go-too-old::found $GOVER, go.mod needs 1.25.5 — upgrading"
+            brew upgrade go || brew install go@1.25 || true
+            GOVER2="$(go version | grep -oE 'go[0-9]+\.[0-9]+' | head -1 | tr -d 'go')"
+            echo "::notice title=go-version-after::$GOVER2"
           fi
           go version
 
@@ -111,6 +120,7 @@ jobs:
 
       - name: Build rclone
         run: |
+          set -o pipefail
           ./deps/build_rclone_ios.sh 2>&1 | tee rclone.log || {
             echo "::error title=Build rclone failed::exit $?"
             tail -25 rclone.log | while IFS= read -r l; do echo "::error title=rclone::${l:0:400}"; done | tail -15
