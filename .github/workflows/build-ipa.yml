@@ -82,6 +82,11 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.27'
+      - name: Enable GOEXPERIMENT jsonv2
+        run: |
+          # rclone v1.75 vendors go-json-experiment/json, which compiles only
+          # with GOEXPERIMENT=jsonv2 (its default in Go 1.26+, off in 1.27).
+          echo "GOEXPERIMENT=jsonv2" >> "$GITHUB_ENV"
 
       - name: Build LAME
         run: |
