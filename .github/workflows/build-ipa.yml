@@ -22,6 +22,21 @@ jobs:
           # clang -fuse-ld=lld (VDSO) resolves ld.lld from here.
           echo "/opt/homebrew/opt/llvm/bin" >> "$GITHUB_PATH"
 
+      - name: Environment probe
+        run: |
+          set -x
+          echo "PATH=$PATH"
+          command -v brew || echo "NO-BREW"
+          command -v python3 || echo "NO-PYTHON3"
+          command -v pip3 || echo "NO-PIP3"
+          command -v clang || echo "NO-CLANG"
+          command -v ld.lld || echo "NO-LD.LLD"
+          command -v ninja || echo "NO-NINJA"
+          command -v meson || echo "NO-MESON"
+          ls /opt/homebrew/bin/brew 2>/dev/null || echo "NO-HOMEBREW-AT-OPT"
+          ls /usr/local/bin/brew 2>/dev/null || echo "NO-BREW-AT-USRLOCAL"
+          brew --version 2>/dev/null | head -1 || true
+
       - name: Select Xcode
         run: |
           ls /Applications | grep -i xcode || true
@@ -33,14 +48,14 @@ jobs:
       - name: Preflight (PATH, linker)
         run: |
           echo "PATH=$PATH"
-          which clang; clang --version | head -1
-          which ld.lld && ld.lld --version | head -1
-          ld.lld --version || echo "::error title=ld.lld missing::brew llvm not on PATH"
+          command -v ld.lld && ld.lld --version | head -1
+          command -v ld.lld || echo "WARNING: ld.lld not on PATH yet (symlink step will add /usr/local/bin)"
 
       - name: Install native build tools
         run: |
+          set -x
           brew install ninja llvm libarchive pkg-config
-          python3 -m pip install --break-system-packages meson || python3 -m pip install meson
+          python3 -m pip install --break-system-packages meson || python3 -m pip install meson || sudo python3 -m pip install meson
           ninja --version
           meson --version
           # Belt and suspenders: put lld drivers where every PATH finds them.
