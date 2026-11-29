@@ -32,15 +32,15 @@ jobs:
           python3 -m pip install --break-system-packages meson || python3 -m pip install meson
           ninja --version
           meson --version
-          # libarchive is keg-only and prepare_alpine_rootfs.sh only looks in
-          # /opt/homebrew/opt/libarchive, /usr/local/opt/libarchive and /usr.
-          # macOS 15 runners are arm64 (/opt/homebrew) so a symlink there is enough.
-          LIBARCHIVE_PREFIX=$(brew --prefix libarchive)
-          echo "libarchive prefix: $LIBARCHIVE_PREFIX"
-          ls "$LIBARCHIVE_PREFIX/lib/" | head
-          sudo mkdir -p /usr/local/lib
-          sudo ln -sf "$LIBARCHIVE_PREFIX/lib/libarchive.dylib" /usr/local/lib/libarchive.dylib
-          sudo ln -sf "$LIBARCHIVE_PREFIX/lib/libarchive.a" /usr/local/lib/libarchive.a || true
+          # -fuse-ld=lld makes clang search PATH for ld.lld at link time (not
+          # configure time), including inside ninja recipes. Symlink the brew
+          # LLVM drivers into /usr/local/bin so every PATH sees them.
+          LLVM_BIN="$(brew --prefix llvm)/bin"
+          sudo mkdir -p /usr/local/bin
+          for l in ld.lld ld64.lld lld wasm-ld; do
+            sudo ln -sf "$LLVM_BIN/$l" "/usr/local/bin/$l"
+          done
+          ld.lld --version
 
       - name: Build LAME
         run: ./deps/build_lame.sh
@@ -50,9 +50,8 @@ jobs:
 
       - name: Build iSH
         run: |
-          # VDSO needs -fuse-ld=lld: put brew LLVM (ships ld.lld) on PATH
-          export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
-          ld.lld --version
+          # VDSO links with -fuse-ld=lld; lld is symlinked into /usr/local/bin
+          # in the tools step, no PATH juggling needed here.
           ./deps/build_ish.sh
 
       - name: Prepare Alpine rootfs
