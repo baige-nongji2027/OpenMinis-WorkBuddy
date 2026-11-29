@@ -49,7 +49,11 @@ jobs:
         run: ./deps/build_ffmpeg.sh
 
       - name: Build iSH
-        run: ./deps/build_ish.sh
+        run: |
+          # VDSO needs -fuse-ld=lld: put brew LLVM (ships ld.lld) on PATH
+          export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+          ld.lld --version
+          ./deps/build_ish.sh
 
       - name: Prepare Alpine rootfs
         run: |
