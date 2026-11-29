@@ -58,7 +58,7 @@ jobs:
           echo "::notice title=brew-install::ok (ninja llvm lld libarchive pkg-config)"
           python3 -m pip install --break-system-packages meson || python3 -m pip install meson || sudo python3 -m pip install meson || { echo "::error title=pip-meson::all attempts failed"; exit 1; }
           echo "::notice title=pip-meson::ok"
-          # Put lld drivers where every PATH finds them (clang -fuse-ld=lld
+          # lld drivers where every PATH finds them (clang -fuse-ld=lld
           # searches PATH at link time inside ninja recipes).
           LLD_BIN="$(brew --prefix lld)/bin"
           echo "::notice title=lld-bin::dir=$LLD_BIN"
@@ -70,6 +70,12 @@ jobs:
           ls -l /usr/local/bin | grep lld || echo "::error title=symlink::failed"
           command -v ld.lld >/dev/null && echo "::notice title=ldlld-after::$(command -v ld.lld)" || echo "::error title=ldlld-after::STILL NOT FOUND"
           ld.lld --version
+          # Go for rclone (BUILDING.md wants 1.25+)
+          command -v go || { echo "::error title=go-missing::installing"; }
+          if ! command -v go >/dev/null; then
+            brew install go
+          fi
+          go version
 
       - name: Build LAME
         run: |
@@ -106,8 +112,14 @@ jobs:
       - name: Build rclone
         run: |
           ./deps/build_rclone_ios.sh 2>&1 | tee rclone.log || {
-            echo "::error title=Build rclone failed::"
+            echo "::error title=Build rclone failed::exit $?"
             tail -25 rclone.log | while IFS= read -r l; do echo "::error title=rclone::${l:0:400}"; done | tail -15
+            exit 1
+          }
+          echo "::notice title=rclone-products::$(ls deps/frameworks/ 2>&1 | tr '\n' ' ' | cut -c1-380)"
+          [ -d deps/frameworks/Rclone.xcframework ] || {
+            echo "::error title=Rclone.xcframework missing::script exited 0 but no xcframework — log tail follows"
+            tail -30 rclone.log | while IFS= read -r l; do echo "::error title=rclone-log::${l:0:400}"; done | tail -20
             exit 1
           }
 
