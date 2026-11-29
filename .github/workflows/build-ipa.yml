@@ -149,7 +149,10 @@ jobs:
             -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
             2>&1 | tee xcodebuild.log || {
               echo "::error title=xcodebuild failed::exit $? — error lines follow"
-              grep -iE "error|failed|fatal" xcodebuild.log | grep -v "^ExecuteExternalTool\|^Build description" | head -25 | while IFS= read -r l; do echo "::error title=xc::${l:0:500}"; done
+              # Swift/clang diagnostics: "<file>:<line>:<col>: error: ..."
+              grep -oE '[^ ]+\.(swift|h|m|c|cpp):[0-9]+:[0-9]+: error: [^ ]+.*' xcodebuild.log | head -15 | while IFS= read -r l; do echo "::error title=diag::${l:0:500}"; done
+              # fallback: lines that literally start with "error:" 
+              grep -E '^error: ' xcodebuild.log | head -10 | while IFS= read -r l; do echo "::error title=err::${l:0:500}"; done
               exit 1
             }
           echo "::notice title=xcodebuild::succeeded"
