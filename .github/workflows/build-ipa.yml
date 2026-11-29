@@ -121,9 +121,8 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
             2>&1 | tee xcodebuild.log || {
-              echo "::error title=xcodebuild failed::exit $? — last lines follow"
-              tail -40 xcodebuild.log | while IFS= read -r l; do echo "::error title=xc-tail::${l:0:400}"; done | tail -20
-              grep -E "error:" xcodebuild.log | head -20 | while IFS= read -r l; do echo "::error title=xc-error::${l:0:400}"; done
+              echo "::error title=xcodebuild failed::exit $? — error lines follow"
+              grep -iE "error|failed|fatal" xcodebuild.log | grep -v "^ExecuteExternalTool\|^Build description" | head -25 | while IFS= read -r l; do echo "::error title=xc::${l:0:500}"; done
               exit 1
             }
           echo "::notice title=xcodebuild::succeeded"
