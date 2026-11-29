@@ -53,18 +53,24 @@ jobs:
 
       - name: Install native build tools
         run: |
-          set -x
-          brew install ninja llvm libarchive pkg-config
-          python3 -m pip install --break-system-packages meson || python3 -m pip install meson || sudo python3 -m pip install meson
-          ninja --version
-          meson --version
-          # Belt and suspenders: put lld drivers where every PATH finds them.
+          echo "::notice title=probe-PATH::$PATH"
+          command -v brew >/dev/null && echo "::notice title=probe-brew::$(command -v brew)" || echo "::error title=probe-brew::NOT FOUND"
+          command -v python3 >/dev/null && echo "::notice title=probe-python3::$(command -v python3)" || echo "::error title=probe-python3::NOT FOUND"
+          command -v ld.lld >/dev/null && echo "::notice title=probe-ldlld::$(command -v ld.lld)" || echo "::notice title=probe-ldlld::not yet on PATH (expected)"
+          brew install ninja llvm libarchive pkg-config || { echo "::error title=brew-install::failed exit $?"; exit 1; }
+          echo "::notice title=brew-install::ok"
+          python3 -m pip install --break-system-packages meson || python3 -m pip install meson || sudo python3 -m pip install meson || { echo "::error title=pip-meson::all attempts failed"; exit 1; }
+          echo "::notice title=pip-meson::ok"
+          # lld drivers where every PATH finds them (ninja recipes, clang -fuse-ld=lld)
           LLVM_BIN="$(brew --prefix llvm)/bin"
+          echo "::notice title=llvm-bin::dir=$LLVM_BIN"
+          ls "$LLVM_BIN" | grep -E '^(ld\.lld|ld64\.lld|lld)$' || echo "::error title=llvm-bin::lld drivers missing — llvm not installed?"
           sudo mkdir -p /usr/local/bin
           for l in ld.lld ld64.lld lld wasm-ld; do
             sudo ln -sf "$LLVM_BIN/$l" "/usr/local/bin/$l"
           done
-          ls -l /usr/local/bin | grep lld
+          ls -l /usr/local/bin | grep lld || echo "::error title=symlink::failed"
+          command -v ld.lld >/dev/null && echo "::notice title=ldlld-after::$(command -v ld.lld)" || echo "::error title=ldlld-after::STILL NOT FOUND"
           ld.lld --version
 
       - name: Build LAME
