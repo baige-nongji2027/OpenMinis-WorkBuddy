@@ -10,9 +10,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 300
     env:
-      # brew LLVM first so clang -fuse-ld=lld (VDSO) resolves ld.lld in every
-      # subprocess: meson, ninja and clang itself all inherit this PATH.
-      PATH: /opt/homebrew/opt/llvm/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+      # Prepend brew LLVM so clang -fuse-ld=lld (VDSO) resolves ld.lld in
+      # every subprocess; $PATH expansion keeps the runner's default PATH.
+      PATH: /opt/homebrew/opt/llvm/bin:${PATH}
     steps:
       - name: Checkout with submodules
         uses: actions/checkout@v4
