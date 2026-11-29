@@ -9,16 +9,18 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 300
-    env:
-      # Prepend brew LLVM so clang -fuse-ld=lld (VDSO) resolves ld.lld in
-      # every subprocess; $PATH expansion keeps the runner's default PATH.
-      PATH: /opt/homebrew/opt/llvm/bin:${PATH}
     steps:
       - name: Checkout with submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
           fetch-depth: 0
+
+      - name: Add LLVM to PATH
+        run: |
+          # GITHUB_PATH persists for every later step and their subprocesses:
+          # clang -fuse-ld=lld (VDSO) resolves ld.lld from here.
+          echo "/opt/homebrew/opt/llvm/bin" >> "$GITHUB_PATH"
 
       - name: Select Xcode
         run: |
