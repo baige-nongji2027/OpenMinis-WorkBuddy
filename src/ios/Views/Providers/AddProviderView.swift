@@ -179,6 +179,8 @@ struct AddProviderView: View {
     @State private var showKimiLogin = false
     /// [T-copilot-provider] Same device-code shape as Kimi's.
     @State private var showCopilotLogin = false
+    /// [T-workbuddy-any-browser] Link-based login sheet (copy / Safari / any device).
+    @State private var showWorkBuddyLogin = false
     @State private var oauthAuthTime: Date?
     @State private var showDataSharingConsent = false
     @State private var showImportFile = false
@@ -359,6 +361,17 @@ struct AddProviderView: View {
                 if success {
                     oauthAuthTime = Date()
                     oauthMaskedToken = loadMaskedToken(type: .githubCopilot)
+                    pendingOAuthDone = true
+                }
+            }
+        }
+        .sheet(isPresented: $showWorkBuddyLogin) {
+            // [T-workbuddy-any-browser] Login link + polling. On success, mark
+            // the OAuth step done + surface the masked token, matching startOAuth().
+            WorkBuddyLoginSheet(instanceId: pendingInstanceId) { success in
+                if success {
+                    oauthAuthTime = Date()
+                    oauthMaskedToken = loadMaskedToken(type: .workBuddy)
                     pendingOAuthDone = true
                 }
             }
@@ -877,6 +890,11 @@ struct AddProviderView: View {
                         showKimiLogin = true
                     } else if selectedType == .githubCopilot {
                         showCopilotLogin = true
+                    } else if selectedType == .workBuddy {
+                        // [T-workbuddy-any-browser] Link-based login: the sheet
+                        // shows the URL, offers copy (another device works) and
+                        // polls until the login lands server-side.
+                        showWorkBuddyLogin = true
                     } else {
                         Task { await startOAuth() }
                     }
@@ -1082,7 +1100,9 @@ struct AddProviderView: View {
             // [T-copilot-provider] Same shape — the device flow lives in
             // CopilotDeviceLoginSheet so the risk notice is shown before it starts.
             case .githubCopilot: break
-            case .workBuddy: try await WorkBuddyOAuthManager.shared.login(instanceId: pendingInstanceId)
+            // [T-workbuddy-any-browser] The link-based flow lives in
+            // WorkBuddyLoginSheet; startOAuth is never reached for it.
+            case .workBuddy: break
             case .unsupported: break // free / unsupported — no OAuth
             }
             oauthAuthTime = Date()

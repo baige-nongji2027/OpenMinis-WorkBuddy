@@ -11,6 +11,8 @@ struct ProviderInstanceDetailView: View {
     @State private var showKimiLogin = false
     /// [T-copilot-provider] Same device-code shape as Kimi's.
     @State private var showCopilotLogin = false
+    /// [T-workbuddy-any-browser] Link-based login sheet (copy / any device).
+    @State private var showWorkBuddyLogin = false
     @State private var keyInputText = ""
     @State private var isFetchingModels = false
     /// [T-thinking-rules-ui-fix] Owned HERE, not inside ThinkingRulesSection: a .sheet on a
@@ -92,6 +94,18 @@ struct ProviderInstanceDetailView: View {
                 // model reconcile as Kimi — the catalog is empty until the
                 // server has been asked, so this refresh is what populates it.
                 CopilotDeviceLoginSheet(instanceId: instance.id) { success in
+                    oauthRefreshTrigger.toggle()
+                    if success, instance.providerType.oauthSupportsModelDiscovery {
+                        Task { await store.refreshModels(for: instance) }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showWorkBuddyLogin) {
+            if let instance = instance {
+                // [T-workbuddy-any-browser] Link-based sheet, same post-sign-in
+                // model reconcile as Kimi/Copilot.
+                WorkBuddyLoginSheet(instanceId: instance.id) { success in
                     oauthRefreshTrigger.toggle()
                     if success, instance.providerType.oauthSupportsModelDiscovery {
                         Task { await store.refreshModels(for: instance) }
@@ -630,6 +644,9 @@ struct ProviderInstanceDetailView: View {
             showKimiLogin = true
         } else if instance.providerType == .githubCopilot {
             showCopilotLogin = true
+        } else if instance.providerType == .workBuddy {
+            // [T-workbuddy-any-browser] Link-based sheet (copy / any device).
+            showWorkBuddyLogin = true
         } else {
             Task {
                 await oauthLogin(instance)
@@ -1195,7 +1212,9 @@ struct ProviderInstanceDetailView: View {
             case .xAI: try await XAIOAuthManager.shared.login(instanceId: instance.id)
             case .kimiCode: break // device-code flow runs in KimiDeviceLoginSheet
             case .githubCopilot: break // device-code flow runs in CopilotDeviceLoginSheet
-            case .workBuddy: try await WorkBuddyOAuthManager.shared.login(instanceId: instance.id)
+            // [T-workbuddy-any-browser] The link-based flow lives in
+            // WorkBuddyLoginSheet; oauthLogin is never reached for it.
+            case .workBuddy: break
             case .unsupported: break
             }
             // [T-provider-oauth-model-discovery] Reconcile models on a
