@@ -1,4 +1,5 @@
 import Foundation
+import SafariServices
 import SwiftUI
 import UIKit
 
@@ -183,6 +184,7 @@ struct WorkBuddyLoginSheet: View {
     @State private var statusText = "正在生成登录链接…"
     @State private var failure: String?
     @State private var copied = false
+    @State private var showInAppBrowser = false
     @State private var pollTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
@@ -190,14 +192,15 @@ struct WorkBuddyLoginSheet: View {
         NavigationView {
             VStack(alignment: .leading, spacing: 16) {
                 if let s = session {
-                    Text("用任意浏览器登录 WorkBuddy / CodeBuddy")
+                    Text("登录 WorkBuddy / CodeBuddy")
                         .font(.headline)
-                    Text("1. 复制下面的登录链接（可以粘贴到电脑或其他手机）")
+                    Text("1. 点「在 Minis 内打开登录页」，在弹出的页面完成手机号验证码登录")
                         .font(.subheadline)
-                    Text("2. 在浏览器里打开链接，完成手机号验证码登录")
+                    Text("2. 登录成功后自动回到这里，进入下一步")
                         .font(.subheadline)
-                    Text("3. 登录成功后回到这里，会自动进入下一步")
-                        .font(.subheadline)
+                    Text("（也可以复制链接到电脑或其他手机完成登录，效果相同）")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
 
                     Text(s.url.absoluteString)
                         .font(.system(size: 11, design: .monospaced))
@@ -214,15 +217,15 @@ struct WorkBuddyLoginSheet: View {
                               systemImage: copied ? "checkmark" : "doc.on.doc")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
 
                     Button {
-                        UIApplication.shared.open(s.url)
+                        showInAppBrowser = true
                     } label: {
-                        Label("在本机 Safari 打开", systemImage: "safari")
+                        Label("在 Minis 内打开登录页", systemImage: "safari")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderedProminent)
 
                     if let failure {
                         Text(failure)
@@ -267,6 +270,14 @@ struct WorkBuddyLoginSheet: View {
             }
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $showInAppBrowser) {
+            // In-app browser keeps the user inside Minis; the poll above is
+            // server-side (state), so it works whichever browser finishes
+            // the sign-in. The sheet's own Done closes only the browser.
+            if let s = session {
+                WorkBuddyInAppBrowser(url: s.url)
+            }
+        }
         .onAppear(perform: begin)
         .onDisappear { pollTask?.cancel() }
     }
@@ -300,7 +311,7 @@ struct WorkBuddyLoginSheet: View {
                     consecutiveErrors = 0
                     switch outcome {
                     case .pending:
-                        statusText = "等待登录完成…（在浏览器里完成登录即可）"
+                        statusText = "等待登录完成…（在弹出的页面完成登录即可）"
                     case .success(let storage):
                         WorkBuddyOAuthManager.shared.saveLogin(storage, instanceId: instanceId)
                         dismiss()
@@ -328,4 +339,19 @@ struct WorkBuddyLoginSheet: View {
             }
         }
     }
+}
+
+/// In-app browser for the WorkBuddy login page. Keeps the user inside Minis
+/// (matching the original ASWebAuthenticationSession behaviour) while the
+/// sheet behind keeps polling the server-side state.
+struct WorkBuddyInAppBrowser: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let vc = SFSafariViewController(url: url)
+        vc.preferredBarTintColor = .systemBackground
+        return vc
+    }
+
+    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
 }
