@@ -3482,6 +3482,7 @@ final class ProviderConfigStore: ObservableObject {
         case .gemini: return "https://generativelanguage.googleapis.com"
         case .openRouter: return "https://openrouter.ai/api"
         case .antigravity: return nil // No public base URL
+        case .workBuddy: return "https://copilot.tencent.com/v2"
         case .unsupported: return nil // synced from newer build
         }
     }

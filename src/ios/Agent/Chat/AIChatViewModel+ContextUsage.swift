@@ -241,7 +241,7 @@ extension AIChatViewModel {
         // [T-copilot-provider] Copilot's /models reports `supports.thinking`
         // per model, so an explicit false there is authoritative — it belongs
         // with the strict group, not the permissive one.
-        case .anthropic, .gemini, .antigravity, .githubCopilot, .unsupported:
+        case .anthropic, .gemini, .antigravity, .githubCopilot, .unsupported, .workBuddy:
             return false
         }
     }
@@ -324,6 +324,8 @@ extension AIChatViewModel {
                 level = OpenAIAgentProvider.reasoningEffort(for: model, level: thinkLvl) ?? "—"
             case .unsupported:
                 level = "—"
+            case .workBuddy:
+                level = OpenAIAgentProvider.reasoningEffort(for: model, level: thinkLvl) ?? "—"
             case .antigravity:
                 let lid = model.id.lowercased()
                 if lid.contains("claude") { level = "budget: \(AnthropicAgentProvider.thinkingBudget(for: model, maxTokens: 64000, level: thinkLvl))" }

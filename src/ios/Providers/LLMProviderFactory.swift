@@ -79,7 +79,7 @@ enum LLMProviderFactory {
         case .githubCopilot:
             return openCode(makeCopilotProvider(instance: instance, model: entry.model))
         case .workBuddy:
-            return makeWorkBuddyProvider(instance: instance, model: entry.model)
+            return await makeWorkBuddyProvider(instance: instance, model: entry.model)
         case .unsupported:
             throw FactoryError.voiceOnlyProvider
         }
