@@ -559,8 +559,41 @@ extension AIChatViewModel {
             }
             attachments.append(InputAttachment(fileName: fileName, cacheURL: destURL, kind: kind))
         } catch {
-            logger.error("Failed to cache file attachment: \(error.localizedDescription)")
+            // [T-trollstore-file-import] A failed copyItem leaves the picker's
+            // choice silently dropped (the chip never appears — reported on the
+            // TrollStore build). Fallback to a data-level read, which often
+            // succeeds where the item-level copy is refused, then surface the
+            // failure in the log with the source path for diagnosis.
+            logger.error("copyItem failed (\(error.localizedDescription)); trying data-level fallback for \(sourceURL.path, privacy: .public)")
+            do {
+                guard let handle = try? FileHandle(forReadingFrom: sourceURL) else {
+                    throw NSError(domain: "InputAttachment", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: "cannot open source for reading"])
+                }
+                let data = (try? handle.readToEnd()) ?? Data()
+                try? handle.close()
+                guard !data.isEmpty else {
+                    throw NSError(domain: "InputAttachment", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "readToEnd returned empty data"])
+                }
+                try data.write(to: destURL, options: .atomic)
+                attachments.append(InputAttachment(fileName: fileName, cacheURL: destURL, kind: Self.classify(fileURL: destURL, ext: sourceURL.pathExtension.lowercased())))
+                logger.info("data-level fallback succeeded for \(fileName, privacy: .public)")
+            } catch {
+                logger.error("Failed to cache file attachment (copy and fallback): \(error.localizedDescription)")
+            }
         }
+    }
+
+    /// Shared kind classification for a copied file (content type → extension → magic bytes).
+    static func classify(fileURL: URL, ext: String) -> InputAttachment.Kind {
+        let imageExts = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff"]
+        let videoExts = ["mp4", "mov", "m4v", "avi", "mkv"]
+        let contentType = try? fileURL.resourceValues(forKeys: [.contentTypeKey]).contentType
+        if contentType?.conforms(to: .image) == true || imageExts.contains(ext) { return .image }
+        if contentType?.conforms(to: .movie) == true || videoExts.contains(ext) { return .video }
+        if Self.detectImageType(atFileURL: fileURL) != nil { return .image }
+        return .document
     }
 
     /// Add an attachment from raw data (e.g. from Shortcuts IntentFile).
