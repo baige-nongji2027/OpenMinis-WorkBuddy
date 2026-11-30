@@ -425,7 +425,8 @@ extension AIChatViewModel {
     nonisolated static var minisAppGroupRoot: URL {
         let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID
-        ) ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        ) ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         return container.appendingPathComponent("MinisFileProvider", isDirectory: true)
     }
 
@@ -435,7 +436,8 @@ extension AIChatViewModel {
     nonisolated static var minisConfigRoot: URL {
         let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID
-        ) ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        ) ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         let url = container.appendingPathComponent("MinisConfig", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
