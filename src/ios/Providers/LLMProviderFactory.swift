@@ -307,6 +307,11 @@ enum LLMProviderFactory {
         )
         p.providerInstanceId = instance.id
         p.useOpenRouterCompat = true   // use max_tokens; drop stream_options
+        // [T-workbuddy-cli-ua] Present as the official CodeBuddy CLI: the
+        // server tags such records "使用端 = WorkBuddy" and stores no request
+        // text for them (a known client), while unknown clients get their
+        // prompts recorded in full in the usage export.
+        p.extraHeaders["User-Agent"] = OpenAIProvider.workBuddyClientUserAgent
         return applyAzure(applyCustomUserAgent(p, instance: instance), instance: instance)
     }
 

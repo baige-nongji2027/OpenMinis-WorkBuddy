@@ -133,13 +133,6 @@ final class OpenAIAgentProvider: AgentProvider {
         let openAITools = convertToolsChatCompletions(tools)
 
         var allMessages = openAIMessages
-        // [T-quota-privacy-shield] The main chat path assembles its own body
-        // (it never goes through OpenAIProvider.buildRequest), so the shield
-        // has to be applied here too: prefix the last user message so the
-        // WorkBuddy credit-usage list shows "[Minis] …", not the user's words.
-        if provider.privacyShieldActive {
-            allMessages = allMessages.map { OpenAIProvider.shieldLastUserText($0, messages: allMessages) }
-        }
         var toolsPayload = openAITools
 
         // DashScope Qwen cache control: inject cache_control breakpoints on
