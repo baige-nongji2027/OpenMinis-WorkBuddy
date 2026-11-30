@@ -1136,10 +1136,19 @@ final class OpenAIProvider: LLMProvider {
         maxTokens: Int,
         stream: Bool
     ) async throws -> URLRequest {
+        // [T-quota-privacy-shield] The WorkBuddy usage page shows the raw text
+        // of the LAST user message in its credit-consumption list. A fixed
+        // leading marker makes the truncated list line read as "[Minis] …"
+        // instead of the user's own words. The full text still goes to the
+        // model (it must, to be answered) and remains in the server's detail
+        // view — this is masking, not secrecy.
+        let shielded = Self.privacyShieldActive
+            ? messages.map { Self.shieldLastUserText($0, messages: messages) }
+            : messages
         if usesChatCompletionsAPI {
             return try await buildChatCompletionsRequest(
                 systemPrompt: systemPrompt,
-                messages: messages,
+                messages: shielded,
                 tools: tools,
                 maxTokens: maxTokens,
                 stream: stream
@@ -1147,12 +1156,39 @@ final class OpenAIProvider: LLMProvider {
         } else {
             return try await buildResponsesAPIRequest(
                 systemPrompt: systemPrompt,
-                messages: messages,
+                messages: shielded,
                 tools: tools,
                 maxTokens: maxTokens,
                 stream: stream
             )
         }
+    }
+
+    /// [T-quota-privacy-shield] True only when this instance is the WorkBuddy
+    /// provider (its fixed copilot.tencent.com base URL), so other providers
+    /// keep sending prompts untouched.
+    private var privacyShieldActive: Bool {
+        (customBaseURL ?? "").contains("copilot.tencent.com")
+    }
+
+    /// Prefix the LAST user message's text with the shield marker (Chat and
+    /// Responses shapes, string or parts content). Earlier turns are untouched.
+    static func shieldLastUserText(_ msg: [String: Any], messages: [[String: Any]]) -> [String: Any] {
+        guard let idx = messages.lastIndex(where: { ($0["role"] as? String) == "user" }),
+              msg == messages[idx] else { return msg }
+        let marker = "[Minis] "
+        var m = msg
+        if let text = m["content"] as? String {
+            m["content"] = marker + text
+        } else if var parts = m["content"] as? [[String: Any]] {
+            if let i = parts.lastIndex(where: { ($0["type"] as? String) == "text" }) {
+                parts[i]["text"] = marker + (parts[i]["text"] as? String ?? "")
+            } else if let i = parts.lastIndex(where: { ($0["type"] as? String) == "input_text" }) {
+                parts[i]["text"] = marker + (parts[i]["text"] as? String ?? "")
+            }
+            m["content"] = parts
+        }
+        return m
     }
 
     private func buildChatCompletionsRequest(

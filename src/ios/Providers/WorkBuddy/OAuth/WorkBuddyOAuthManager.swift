@@ -84,10 +84,39 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
     /// the browser said login-successful while the app saw nothing.
     func beginLogin() async throws -> LoginSession {
         let (authUrl, state) = try await requestAuthURL()
-        guard let url = URL(string: authUrl) else {
+        // Rewrite the server's authUrl into the workbuddy.cn format the user
+        // already knows from account-switcher (platform + state + version +
+        // loginSessionId). The state is the server's own session key — polling
+        // auth/token?state=<state> works with whichever page (this one or the
+        // account-switcher's) signs it in, because both pages share one login
+        // session store keyed by state.
+        let formatted = Self.workBuddyLoginURL(state: state) ?? URL(string: authUrl)
+        guard let url = formatted else {
             throw LLMError.invalidAPIKey(detail: "WorkBuddy: 登录链接无效")
         }
         return LoginSession(url: url, state: state)
+    }
+
+    /// The account-switcher link format: same state, the workbuddy.cn page,
+    /// version and a local loginSessionId (cosmetic to the server — the poll
+    /// keys off state alone — but the page expects the parameter to exist).
+    static func workBuddyLoginURL(state: String) -> URL? {
+        var comps = URLComponents(string: "https://www.workbuddy.cn/login")!
+        comps.queryItems = [
+            URLQueryItem(name: "platform", value: "workbuddy"),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "version", value: "2.0.0"),
+            URLQueryItem(name: "loginSessionId", value: Self.localLoginSessionId()),
+        ]
+        return comps.url
+    }
+
+    /// 32-char lowercase hex, matching the desktop client's loginSessionId.
+    static func localLoginSessionId() -> String {
+        let hex = "0123456789abcdef"
+        var s = ""
+        for _ in 0..<32 { s.append(hex.randomElement() ?? "0") }
+        return s
     }
 
     /// Step 2 (one cycle): ask the server whether the login finished.
