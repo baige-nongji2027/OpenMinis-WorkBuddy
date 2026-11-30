@@ -90,55 +90,90 @@ jobs:
           # with GOEXPERIMENT=jsonv2 (its default in Go 1.26+, off in 1.27).
           echo "GOEXPERIMENT=jsonv2" >> "$GITHUB_ENV"
 
+      - name: Native deps cache
+        uses: actions/cache@v4
+        with:
+          # Products of build_lame/ffmpeg/ish, alpine rootfs and rclone.
+          # Keyed on the scripts + submodule pointers + xcconfig, so any
+          # change to how deps are built invalidates the cache.
+          path: |
+            deps/lame-build
+            deps/frameworks
+            deps/libs
+            deps/include
+            deps/resources
+            deps/.cache
+          key: minis-deps-${{ runner.os }}-v1-${{ hashFiles('deps/*.sh', '.gitmodules', 'deps/rclone-mobile/backends/backends.go') }}
+          restore-keys: |
+            minis-deps-${{ runner.os }}-v1-
+
       - name: Build LAME
         run: |
-          ./deps/build_lame.sh 2>&1 | tee lame.log || {
-            echo "::error title=Build LAME failed::"
-            tail -25 lame.log | while IFS= read -r l; do echo "::error title=LAME::${l:0:400}"; done | tail -15
-            exit 1
-          }
+          if [ -f deps/lame-build/lib/libmp3lame.a ]; then
+            echo "::notice title=LAME::cached, skipping"
+          else
+            ./deps/build_lame.sh 2>&1 | tee lame.log || {
+              echo "::error title=Build LAME failed::"
+              tail -25 lame.log | while IFS= read -r l; do echo "::error title=LAME::${l:0:400}"; done | tail -15
+              exit 1
+            }
+          fi
 
       - name: Build FFmpeg
         run: |
-          ./deps/build_ffmpeg.sh 2>&1 | tee ffmpeg.log || {
-            echo "::error title=Build FFmpeg failed::"
-            tail -25 ffmpeg.log | while IFS= read -r l; do echo "::error title=FFmpeg::${l:0:400}"; done | tail -15
-            exit 1
-          }
+          if [ -d deps/frameworks/FFmpeg.xcframework ]; then
+            echo "::notice title=FFmpeg::cached, skipping"
+          else
+            ./deps/build_ffmpeg.sh 2>&1 | tee ffmpeg.log || {
+              echo "::error title=Build FFmpeg failed::"
+              tail -25 ffmpeg.log | while IFS= read -r l; do echo "::error title=FFmpeg::${l:0:400}"; done | tail -15
+              exit 1
+            }
+          fi
 
       - name: Build iSH
         run: |
-          ./deps/build_ish.sh 2>&1 | tee ish.log || {
-            echo "::error title=Build iSH failed::"
-            tail -30 ish.log | while IFS= read -r l; do echo "::error title=iSH::${l:0:400}"; done | tail -20
-            exit 1
-          }
+          if [ -f deps/libs/libish.a ]; then
+            echo "::notice title=iSH::cached, skipping"
+          else
+            ./deps/build_ish.sh 2>&1 | tee ish.log || {
+              echo "::error title=Build iSH failed::"
+              tail -30 ish.log | while IFS= read -r l; do echo "::error title=iSH::${l:0:400}"; done | tail -20
+              exit 1
+            }
+          fi
 
       - name: Prepare Alpine rootfs
         run: |
-          ./deps/prepare_alpine_rootfs.sh 2>&1 | tee rootfs.log || {
-            echo "::error title=Prepare Alpine rootfs failed::"
-            tail -30 rootfs.log | while IFS= read -r l; do echo "::error title=rootfs::${l:0:400}"; done | tail -20
-            exit 1
-          }
+          if [ -f deps/resources/alpine-rootfs.zip ]; then
+            echo "::notice title=rootfs::cached, skipping"
+          else
+            ./deps/prepare_alpine_rootfs.sh 2>&1 | tee rootfs.log || {
+              echo "::error title=Prepare Alpine rootfs failed::"
+              tail -30 rootfs.log | while IFS= read -r l; do echo "::error title=rootfs::${l:0:400}"; done | tail -20
+              exit 1
+            }
+          fi
 
       - name: Build rclone
         run: |
           set -o pipefail
-          ./deps/build_rclone_ios.sh 2>&1 | tee rclone.log || {
-            echo "::error title=Build rclone failed::exit $?"
-            # show the last 40 lines: go build errors are usually near the end
-            tail -40 rclone.log | grep -vE "^go: downloading" | while IFS= read -r l; do echo "::error title=rclone::${l:0:500}"; done | tail -25
-            # also show first error-looking lines anywhere in the log
-            grep -inE "error|failed|undefined|cannot" rclone.log | head -10 | while IFS= read -r l; do echo "::error title=rclone-hit::${l:0:500}"; done
-            exit 1
-          }
-          echo "::notice title=rclone-products::$(ls deps/frameworks/ 2>&1 | tr '\n' ' ' | cut -c1-380)"
+          if [ -d deps/frameworks/Rclone.xcframework ]; then
+            echo "::notice title=rclone::cached, skipping"
+          else
+            ./deps/build_rclone_ios.sh 2>&1 | tee rclone.log || {
+              echo "::error title=Build rclone failed::exit $?"
+              tail -40 rclone.log | grep -vE "^go: downloading" | while IFS= read -r l; do echo "::error title=rclone::${l:0:500}"; done | tail -25
+              grep -inE "error|failed|undefined|cannot" rclone.log | head -10 | while IFS= read -r l; do echo "::error title=rclone-hit::${l:0:500}"; done
+              exit 1
+            }
+          fi
           [ -d deps/frameworks/Rclone.xcframework ] || {
             echo "::error title=Rclone.xcframework missing::script exited 0 but no xcframework — log tail follows"
             tail -30 rclone.log | while IFS= read -r l; do echo "::error title=rclone-log::${l:0:400}"; done | tail -20
             exit 1
           }
+          echo "::notice title=rclone-products::$(ls deps/frameworks/ 2>&1 | tr '\n' ' ' | cut -c1-380)"
 
       - name: Copy provider customization template
         run: cp src/ios/Configs/ProviderCustomization.xcconfig.example src/ios/Configs/ProviderCustomization.xcconfig
