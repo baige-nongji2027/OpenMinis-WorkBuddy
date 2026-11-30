@@ -17,7 +17,7 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
     private override init() { super.init() }
 
     private let apiHost = "https://www.workbuddy.cn"
-    private let callbackScheme = "com.openminis.app" // already in Info.plist
+    private let callbackScheme = "com.zx.openminis.workbuddy" // already in Info.plist
 
     // MARK: - Status
 
