@@ -143,6 +143,22 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
         ProviderKeychainHelper.saveOAuthToken(storage, instanceId: instanceId)
     }
 
+    /// [T-workbuddy-cli-identity] The headers the desktop client (CodeBuddy
+    /// CLI) sends on the auth flow. The token poll recognises the caller by
+    /// these — platform=workbuddy plus the CLI's Origin/Referer/UA — and
+    /// stamps the resulting token's usage records "使用端 = WorkBuddy".
+    /// Without them the token lands in the unidentified bucket (no usage
+    /// side shown, prompts recorded in full). Same flow, CLI's voice.
+    private func applyDeviceHeaders(_ req: URLRequest) -> URLRequest {
+        var r = req
+        r.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        r.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+        r.setValue("https://www.codebuddy.cn", forHTTPHeaderField: "Origin")
+        r.setValue("https://www.codebuddy.cn/", forHTTPHeaderField: "Referer")
+        r.setValue("CLI/2.63.2 CodeBuddy/2.63.2", forHTTPHeaderField: "User-Agent")
+        return r
+    }
+
     private func requestAuthURL() async throws -> (String, String) {
         var req = URLRequest(url: URL(string: apiHost + "/v2/plugin/auth/state?platform=workbuddy")!)
         req.httpMethod = "POST"
@@ -151,6 +167,7 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
         req.setValue("1", forHTTPHeaderField: "X-No-Department-Info")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: [String: String]())
+        req = applyDeviceHeaders(req)
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -163,8 +180,9 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
     }
 
     private func poll(state: String) async throws -> (code: Int, msg: String?, data: [String: Any]?) {
-        let url = URL(string: "\(apiHost)/v2/plugin/auth/token?state=\(state)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        var req = URLRequest(url: URL(string: "\(apiHost)/v2/plugin/auth/token?state=\(state)")!)
+        req = applyDeviceHeaders(req)
+        let (data, _) = try await URLSession.shared.data(for: req)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         return (json["code"] as? Int ?? -1, json["msg"] as? String, json["data"] as? [String: Any])
     }
@@ -178,6 +196,7 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
         req.setValue("minis", forHTTPHeaderField: "X-Auth-Refresh-Source")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: [String: String]())
+        req = applyDeviceHeaders(req)
         let (data, _) = try await URLSession.shared.data(for: req)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         guard let d = json["data"] as? [String: Any],
