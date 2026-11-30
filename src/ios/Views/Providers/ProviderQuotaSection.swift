@@ -25,8 +25,88 @@ struct ProviderQuotaSection: View {
 
     @ObservedObject private var quota = QuotaStore.shared
     @State private var blockedMessage: String?
+    /// [T-workbuddy-credit] The WorkBuddy provider has its own one-number
+    /// credit endpoint (billing/meter/get-user-resource-summary) that the
+    /// relay probe never matches; a dedicated section keeps the generic
+    /// Quota machinery untouched.
+    @StateObject private var workBuddyCredits = WorkBuddyCreditStore.shared
 
     var body: some View {
+        if instance.providerType == .workBuddy {
+            workBuddySection
+        } else {
+            genericSection
+        }
+    }
+
+    // MARK: - WorkBuddy (T-workbuddy-credit)
+
+    @ViewBuilder
+    private var workBuddySection: some View {
+        let authenticated = instance.providerType == .workBuddy
+            && WorkBuddyOAuthManager.shared.isAuthenticated(instanceId: instance.id)
+        if instance.isEnabled && authenticated {
+            Section {
+                HStack {
+                    switch workBuddyCredits.phase {
+                    case .idle:
+                        Text("剩余积分").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("查询") {
+                            Task { await workBuddyCredits.refresh(instanceId: instance.id) }
+                        }
+                    case .loading:
+                        Text("剩余积分").foregroundStyle(.secondary)
+                        Spacer()
+                        ProgressView().controlSize(.mini)
+                    case .loaded(let credits, let at):
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("剩余积分").font(.footnote).foregroundStyle(.secondary)
+                            Text(credits).font(.title3.weight(.semibold)).monospacedDigit()
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            if workBuddyCredits.phase == .loading {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Button {
+                                    Task { await workBuddyCredits.refresh(instanceId: instance.id) }
+                                } label: {
+                                    Image(systemName: "arrow.clockwise")
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                            Text(Self.relative(at)).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    case .failed(let message):
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("查询失败").foregroundStyle(.orange)
+                            Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        Button("重试") {
+                            Task { await workBuddyCredits.refresh(instanceId: instance.id) }
+                        }
+                    }
+                }
+            } header: {
+                Text("Quota")
+            } footer: {
+                Text("手动查询，不做后台刷新。")
+            }
+        }
+    }
+
+    private static func relative(_ date: Date) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .abbreviated
+        return f.localizedString(for: date, relativeTo: Date())
+    }
+
+    // MARK: - Generic (all other providers)
+
+    @ViewBuilder
+    private var genericSection: some View {
         let display = quota.display(for: instance)
         if display != .hidden {
             Section {
