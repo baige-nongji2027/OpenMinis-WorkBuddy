@@ -1166,8 +1166,9 @@ final class OpenAIProvider: LLMProvider {
 
     /// [T-quota-privacy-shield] True only when this instance is the WorkBuddy
     /// provider (its fixed copilot.tencent.com base URL), so other providers
-    /// keep sending prompts untouched.
-    private var privacyShieldActive: Bool {
+    /// keep sending prompts untouched. Internal (not private): OpenAIAgentProvider,
+    /// which assembles the main-chat body itself, checks it too.
+    var privacyShieldActive: Bool {
         (customBaseURL ?? "").contains("copilot.tencent.com")
     }
 
