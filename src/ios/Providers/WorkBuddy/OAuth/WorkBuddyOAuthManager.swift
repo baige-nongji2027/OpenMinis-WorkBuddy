@@ -84,17 +84,36 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
     /// the browser said login-successful while the app saw nothing.
     func beginLogin() async throws -> LoginSession {
         let (authUrl, state) = try await requestAuthURL()
-        // [T-workbuddy-cli-identity] Open the CLI's own login page
-        // (copilot.tencent.com/login — the authUrl the server hands back)
-        // instead of the www.workbuddy.cn web page. The web page's session
-        // signs in as the web client, so tokens minted through it carry no
-        // usage side; the CLI page's session signs in as the desktop client,
-        // which is what tags the records "使用端 = WorkBuddy" (41/44 runs).
-        // Keep the CLI format parameters so the page recognises the session.
-        guard let comps = URLComponents(string: authUrl), let url = comps.url else {
+        // [T-workbuddy-login-url] The user-verified login link format is the
+        // workbuddy.cn page with version + loginSessionId — the same format
+        // Apelin uses (user: "apelin用的就是这个链接，而apelin可以做到显示
+        // 桌面客户端"). The identity comes from the request headers, not the
+        // page domain (46's domain-swap theory was wrong; 50's WorkBuddy/5.5.6
+        // UA is the actual difference).
+        guard let comps = URLComponents(string: "https://www.workbuddy.cn/login") else {
+            throw LLMError.invalidAPIKey(detail: "WorkBuddy: 登录链接无效")
+        }
+        var q = comps.queryItems ?? []
+        q.append(contentsOf: [
+            URLQueryItem(name: "platform", value: "workbuddy"),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "version", value: "2.0.0"),
+            URLQueryItem(name: "loginSessionId", value: Self.localLoginSessionId()),
+        ])
+        var out = comps
+        out.queryItems = q
+        guard let url = out.url else {
             throw LLMError.invalidAPIKey(detail: "WorkBuddy: 登录链接无效")
         }
         return LoginSession(url: url, state: state)
+    }
+
+    /// 32-char lowercase hex, matching the desktop client's loginSessionId.
+    static func localLoginSessionId() -> String {
+        let hex = "0123456789abcdef"
+        var s = ""
+        for _ in 0..<32 { s.append(hex.randomElement() ?? "0") }
+        return s
     }
 
     // MARK: - Token
@@ -123,19 +142,20 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
         ProviderKeychainHelper.saveOAuthToken(storage, instanceId: instanceId)
     }
 
-    /// [T-workbuddy-cli-identity] The headers the desktop client (CodeBuddy
-    /// CLI) sends on the auth flow. The token poll recognises the caller by
-    /// these — platform=workbuddy plus the CLI's Origin/Referer/UA — and
-    /// stamps the resulting token's usage records "使用端 = WorkBuddy".
-    /// Without them the token lands in the unidentified bucket (no usage
-    /// side shown, prompts recorded in full). Same flow, CLI's voice.
+    /// [T-workbuddy-cli-identity] The headers the Apelin agent engine sends on
+    /// the WorkBuddy auth flow (read off apelin-agent's binary): Accept,
+    /// X-Requested-With, Origin/Referer (codebuddy.cn) and UA "WorkBuddy/5.5.6"
+    /// — the WorkBuddy app's own client UA. The token minted through this
+    /// flow carries the usage side "使用端 = WorkBuddy". Without these the
+    /// token lands in the unidentified bucket (no usage side shown, prompts
+    /// recorded in full). Same flow, the WorkBuddy app's voice.
     private func applyDeviceHeaders(_ req: URLRequest) -> URLRequest {
         var r = req
         r.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         r.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         r.setValue("https://www.codebuddy.cn", forHTTPHeaderField: "Origin")
         r.setValue("https://www.codebuddy.cn/", forHTTPHeaderField: "Referer")
-        r.setValue("CLI/2.63.2 CodeBuddy/2.63.2", forHTTPHeaderField: "User-Agent")
+        r.setValue("WorkBuddy/5.5.6", forHTTPHeaderField: "User-Agent")
         return r
     }
 

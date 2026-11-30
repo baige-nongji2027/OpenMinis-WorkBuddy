@@ -1158,11 +1158,13 @@ final class OpenAIProvider: LLMProvider {
         }
     }
 
-    /// [T-workbuddy-cli-ua] The UA the official CodeBuddy CLI sends. The server
-    /// tags usage records "使用端 = WorkBuddy" for requests bearing it and (per
-    /// a 2026-11-30 usage-export comparison) stores no request text for those
-    /// records, unlike unknown clients whose prompts are recorded in full.
-    static let workBuddyClientUserAgent = "CLI/2.63.2 CodeBuddy/2.63.2"
+    /// [T-workbuddy-cli-ua] The UA the Apelin agent engine sends on every
+    /// WorkBuddy request (read off apelin-agent's binary, 2026-11-30):
+    /// "WorkBuddy/5.5.6" — the WorkBuddy app's own client UA, not the CLI's.
+    /// Usage records signed with it carry "使用端 = WorkBuddy"; CLI/2.63.2
+    /// (tried in run 38) did NOT move the usage side, so the server
+    /// recognises the WorkBuddy app UA specifically.
+    static let workBuddyClientUserAgent = "WorkBuddy/5.5.6"
 
     private func buildChatCompletionsRequest(
         systemPrompt: String?,
