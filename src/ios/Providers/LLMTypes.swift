@@ -587,29 +587,57 @@ struct LLMModel: Equatable, Hashable, Identifiable, Sendable, Codable {
     }
 
     // MARK: - WorkBuddy (CodeBuddy China plan)
+    // The full list mirrors Apelin's WorkBuddy picker (15 models, user-provided
+    // 2026-11-30). Old guesses that the server no longer carries (deepseek-v3,
+    // deepseek-v3-2-volc, kimi-k2.5) were removed: an id the backend rejects
+    // reads as a broken chat, not a wrong model.
     static let workBuddyAuto = LLMModel(
         id: "auto", displayName: "Auto", provider: "workbuddy", contextWindow: 168_000)
-    static let workBuddyHy4Preview = LLMModel(
-        id: "hy4-preview-f", displayName: "Hy4 preview", provider: "workbuddy",
+    static let workBuddyDeepSeekV4Pro = LLMModel(
+        id: "deepseek-v4-pro", displayName: "DeepSeek V4 Pro", provider: "workbuddy",
         contextWindow: 1_000_000, supportsReasoning: true)
-    static let workBuddyDeepSeekV3 = LLMModel(
-        id: "deepseek-v3", displayName: "DeepSeek V3", provider: "workbuddy", contextWindow: 168_000)
-    static let workBuddyDeepSeekV32 = LLMModel(
-        id: "deepseek-v3-2-volc", displayName: "DeepSeek V3.2", provider: "workbuddy", contextWindow: 168_000)
     static let workBuddyDeepSeekV41Flash = LLMModel(
         id: "deepseek-v4.1-flash", displayName: "DeepSeek V4.1 Flash", provider: "workbuddy",
         contextWindow: 1_000_000, supportsReasoning: true)
+    static let workBuddyGlm51 = LLMModel(
+        id: "glm-5.1", displayName: "GLM 5.1", provider: "workbuddy", contextWindow: 200_000)
     static let workBuddyGlm52 = LLMModel(
-        id: "glm-5.2", displayName: "GLM 5.2", provider: "workbuddy", contextWindow: 168_000)
+        id: "glm-5.2", displayName: "GLM 5.2", provider: "workbuddy", contextWindow: 200_000)
+    static let workBuddyGlm53 = LLMModel(
+        id: "glm-5.3", displayName: "GLM 5.3", provider: "workbuddy",
+        contextWindow: 200_000, supportsReasoning: true)
     static let workBuddyGlm53Flash = LLMModel(
-        id: "glm-5.3-flash", displayName: "GLM 5.3 Flash", provider: "workbuddy", contextWindow: 168_000)
-    static let workBuddyKimiK25 = LLMModel(
-        id: "kimi-k2.5", displayName: "Kimi K2.5", provider: "workbuddy", contextWindow: 168_000)
+        id: "glm-5.3-flash", displayName: "GLM 5.3 Flash", provider: "workbuddy", contextWindow: 200_000)
+    static let workBuddyGlm5vTurbo = LLMModel(
+        id: "glm-5v-turbo", displayName: "GLM 5V Turbo", provider: "workbuddy",
+        modalityOverride: [.textInput, .imageInput], contextWindow: 200_000)
+    static let workBuddyHy3 = LLMModel(
+        id: "hy3", displayName: "Hy3", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyHy3X = LLMModel(
+        id: "hy3-x", displayName: "Hy3-X", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyHy4Preview = LLMModel(
+        id: "hy4-preview-f", displayName: "Hy4 Preview", provider: "workbuddy",
+        contextWindow: 1_000_000, supportsReasoning: true)
+    static let workBuddyKimiK26 = LLMModel(
+        id: "kimi-k2.6", displayName: "Kimi K2.6", provider: "workbuddy", contextWindow: 256_000)
+    static let workBuddyKimiK27 = LLMModel(
+        id: "kimi-k2.7", displayName: "Kimi K2.7", provider: "workbuddy",
+        contextWindow: 256_000, supportsReasoning: true)
+    static let workBuddyKimiK31 = LLMModel(
+        id: "kimi-k3-1", displayName: "Kimi K3.1", provider: "workbuddy",
+        contextWindow: 256_000, supportsReasoning: true)
+    static let workBuddyMiniMaxM3 = LLMModel(
+        id: "minimax-m3", displayName: "MiniMax M3", provider: "workbuddy",
+        contextWindow: 1_000_000, supportsReasoning: true)
 
     static let allWorkBuddy: [LLMModel] = [
-        .workBuddyAuto, .workBuddyHy4Preview,
-        .workBuddyDeepSeekV3, .workBuddyDeepSeekV32, .workBuddyDeepSeekV41Flash,
-        .workBuddyGlm52, .workBuddyGlm53Flash, .workBuddyKimiK25,
+        .workBuddyAuto,
+        .workBuddyDeepSeekV4Pro, .workBuddyDeepSeekV41Flash,
+        .workBuddyGlm51, .workBuddyGlm52, .workBuddyGlm53,
+        .workBuddyGlm53Flash, .workBuddyGlm5vTurbo,
+        .workBuddyHy3, .workBuddyHy3X, .workBuddyHy4Preview,
+        .workBuddyKimiK26, .workBuddyKimiK27, .workBuddyKimiK31,
+        .workBuddyMiniMaxM3,
     ]
 
     static let allOpenAI: [LLMModel] = [
