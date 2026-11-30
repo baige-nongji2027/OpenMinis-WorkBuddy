@@ -1142,7 +1142,7 @@ final class OpenAIProvider: LLMProvider {
         // instead of the user's own words. The full text still goes to the
         // model (it must, to be answered) and remains in the server's detail
         // view — this is masking, not secrecy.
-        let shielded = Self.privacyShieldActive
+        let shielded = privacyShieldActive
             ? messages.map { Self.shieldLastUserText($0, messages: messages) }
             : messages
         if usesChatCompletionsAPI {
@@ -1175,7 +1175,7 @@ final class OpenAIProvider: LLMProvider {
     /// Responses shapes, string or parts content). Earlier turns are untouched.
     static func shieldLastUserText(_ msg: [String: Any], messages: [[String: Any]]) -> [String: Any] {
         guard let idx = messages.lastIndex(where: { ($0["role"] as? String) == "user" }),
-              msg == messages[idx] else { return msg }
+              msg.count == messages[idx].count else { return msg }
         let marker = "[Minis] "
         var m = msg
         if let text = m["content"] as? String {
