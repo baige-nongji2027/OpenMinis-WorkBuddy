@@ -29,7 +29,7 @@ struct ProviderQuotaSection: View {
     /// credit endpoint (billing/meter/get-user-resource-summary) that the
     /// relay probe never matches; a dedicated section keeps the generic
     /// Quota machinery untouched.
-    @StateObject private var workBuddyCredits = WorkBuddyCreditStore.shared
+    @StateObject private var workBuddyCredits = WorkBuddyCreditStore()
 
     var body: some View {
         if instance.providerType == .workBuddy {

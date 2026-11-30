@@ -20,8 +20,6 @@ import Foundation
 
 @MainActor
 final class WorkBuddyCreditStore: ObservableObject {
-    static let shared = WorkBuddyCreditStore()
-
     enum Phase: Equatable {
         case idle
         case loading
@@ -29,9 +27,12 @@ final class WorkBuddyCreditStore: ObservableObject {
         case failed(String)
     }
 
+    /// One phase per store instance: the detail view owns its own store
+    /// (@StateObject), so each provider instance — a separate account — has
+    /// its own state. A previous shared-singleton version made instance B
+    /// show instance A's balance until its own refresh (reported: both detail
+    /// pages showed 995 until the second one was refreshed).
     @Published private(set) var phase: Phase = .idle
-
-    private init() {}
 
     func refresh(instanceId: String) async {
         phase = .loading
