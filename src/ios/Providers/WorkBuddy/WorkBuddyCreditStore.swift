@@ -20,6 +20,8 @@ import Foundation
 
 @MainActor
 final class WorkBuddyCreditStore: ObservableObject {
+    static let shared = WorkBuddyCreditStore()
+
     enum Phase: Equatable {
         case idle
         case loading
@@ -27,21 +29,30 @@ final class WorkBuddyCreditStore: ObservableObject {
         case failed(String)
     }
 
-    /// One phase per store instance: the detail view owns its own store
-    /// (@StateObject), so each provider instance — a separate account — has
-    /// its own state. A previous shared-singleton version made instance B
-    /// show instance A's balance until its own refresh (reported: both detail
-    /// pages showed 995 until the second one was refreshed).
-    @Published private(set) var phase: Phase = .idle
+    /// One phase per provider instance, keyed by instanceId, held for the
+    /// app's lifetime: leaving the detail page must NOT drop the last query
+    /// (reported: each visit started from idle again and the previous balance
+    /// was lost). The dictionary replaces the per-view @StateObject approach —
+    /// that scoped the state to the page's lifetime, which is exactly wrong
+    /// for a "remember the last query" requirement.
+    @Published private(set) var phases: [String: Phase] = [:]
+
+    func phase(instanceId: String) -> Phase {
+        phases[instanceId] ?? .idle
+    }
+
+    private func setPhase(_ p: Phase, instanceId: String) {
+        phases[instanceId] = p
+    }
 
     func refresh(instanceId: String) async {
-        phase = .loading
+        setPhase(.loading, instanceId: instanceId)
         do {
             let token = try await WorkBuddyOAuthManager.shared.validAccessToken(instanceId: instanceId)
             let credits = try await Self.fetchCredits(token: token)
-            phase = .loaded(credits: credits, at: Date())
+            setPhase(.loaded(credits: credits, at: Date()), instanceId: instanceId)
         } catch {
-            phase = .failed(error.localizedDescription)
+            setPhase(.failed(error.localizedDescription), instanceId: instanceId)
         }
     }
 

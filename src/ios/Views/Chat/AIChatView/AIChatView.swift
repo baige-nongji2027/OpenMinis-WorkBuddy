@@ -1321,6 +1321,7 @@ struct AIChatView: View {
         ) { result in
             switch result {
             case .success(let urls):
+                minisLogger.info("fileImporter returned \(urls.count) urls: \(urls.map { $0.path })")
                 for url in urls {
                     vm.addFileAttachment(from: url)
                 }

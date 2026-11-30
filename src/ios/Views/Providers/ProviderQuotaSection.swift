@@ -29,7 +29,7 @@ struct ProviderQuotaSection: View {
     /// credit endpoint (billing/meter/get-user-resource-summary) that the
     /// relay probe never matches; a dedicated section keeps the generic
     /// Quota machinery untouched.
-    @StateObject private var workBuddyCredits = WorkBuddyCreditStore()
+    @ObservedObject private var workBuddyCredits = WorkBuddyCreditStore.shared
 
     var body: some View {
         if instance.providerType == .workBuddy {
@@ -48,7 +48,7 @@ struct ProviderQuotaSection: View {
         if instance.isEnabled && authenticated {
             Section {
                 HStack {
-                    switch workBuddyCredits.phase {
+                    switch workBuddyCredits.phase(instanceId: instance.id) {
                     case .idle:
                         Text("剩余积分").foregroundStyle(.secondary)
                         Spacer()
@@ -66,7 +66,7 @@ struct ProviderQuotaSection: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
-                            if workBuddyCredits.phase == .loading {
+                            if case .loading = workBuddyCredits.phase(instanceId: instance.id) {
                                 ProgressView().controlSize(.mini)
                             } else {
                                 Button {
