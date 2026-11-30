@@ -418,19 +418,25 @@ extension AIChatViewModel {
     /// Everything under this path is exposed to iOS Files via the replicated
     /// FileProvider extension. Keep ONLY user-facing subdirs (shared, skills,
     /// memory) here — anything else leaks into "On My iPhone → Minis".
+    /// [T-trollstore-no-appgroup] When the App Group container is unavailable
+    /// (TrollStore replaces our ldid entitlements with its TROLLTROLL.* set,
+    /// which carries no App Group), fall back to the app's own Documents so
+    /// the app still launches instead of trapping on the force-unwrap.
     nonisolated static var minisAppGroupRoot: URL {
-        FileManager.default.containerURL(
+        let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID
-        )!.appendingPathComponent("MinisFileProvider", isDirectory: true)
+        ) ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return container.appendingPathComponent("MinisFileProvider", isDirectory: true)
     }
 
     /// App Group subdirectory for private metadata that must NOT be exposed
     /// to iOS Files (mounted-folders.json, FileProvider extension logs, etc).
     /// Sibling of `minisAppGroupRoot` inside the same App Group container.
     nonisolated static var minisConfigRoot: URL {
-        let url = FileManager.default.containerURL(
+        let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID
-        )!.appendingPathComponent("MinisConfig", isDirectory: true)
+        ) ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = container.appendingPathComponent("MinisConfig", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
