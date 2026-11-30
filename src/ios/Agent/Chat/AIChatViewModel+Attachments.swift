@@ -528,60 +528,28 @@ extension AIChatViewModel {
             // sourceURL may be security-scoped
             let accessed = sourceURL.startAccessingSecurityScopedResource()
             defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
-            try fm.copyItem(at: sourceURL, to: destURL)
+            // [T-trollstore-file-import] The document picker's scope grant can
+            // lapse before a lazy item-level copy runs on the platform-signed
+            // (TrollStore) build — "[FileProvider] signal failed: 未能打开该文
+            // 件，因为你没有查看它的权限" (device log, 41 build). Read the bytes
+            // NOW, inside the scope window, and write the cached copy from
+            // memory; the bytes outlive the grant.
+            let data: Data
+            if let bytes = try? FileHandle(forReadingFrom: sourceURL).readToEnd(), !bytes.isEmpty {
+                data = bytes
+            } else {
+                data = try Data(contentsOf: sourceURL)
+            }
+            try data.write(to: destURL, options: .atomic)
 
             if let date = originalDate {
                 try? fm.setAttributes([.creationDate: date, .modificationDate: date], ofItemAtPath: destURL.path)
             }
 
-            // Classify the attachment. Files-app picks can surface images whose
-            // UTType reports only public.data / whose name lacks a recognisable
-            // extension (GH report: PNG from Files rendered the generic doc chip
-            // while the same PNG from Photos previewed fine). Decide in order:
-            //   1. the file's declared content type (resource values on the local
-            //      copy — no security scope needed),
-            //   2. the extension list,
-            //   3. magic-byte sniff of the copied file's header (cheap 16-byte
-            //      read — never loads the whole file).
-            let kind: InputAttachment.Kind
-            let ext = sourceURL.pathExtension.lowercased()
-            let imageExts = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff"]
-            let videoExts = ["mp4", "mov", "m4v", "avi", "mkv"]
-            let contentType = try? destURL.resourceValues(forKeys: [.contentTypeKey]).contentType
-            if contentType?.conforms(to: .image) == true || imageExts.contains(ext) {
-                kind = .image
-            } else if contentType?.conforms(to: .movie) == true || videoExts.contains(ext) {
-                kind = .video
-            } else if Self.detectImageType(atFileURL: destURL) != nil {
-                kind = .image
-            } else {
-                kind = .document
-            }
+            let kind = Self.classify(fileURL: destURL, ext: sourceURL.pathExtension.lowercased())
             attachments.append(InputAttachment(fileName: fileName, cacheURL: destURL, kind: kind))
         } catch {
-            // [T-trollstore-file-import] A failed copyItem leaves the picker's
-            // choice silently dropped (the chip never appears — reported on the
-            // TrollStore build). Fallback to a data-level read, which often
-            // succeeds where the item-level copy is refused, then surface the
-            // failure in the log with the source path for diagnosis.
-            logger.error("copyItem failed (\(error.localizedDescription)); trying data-level fallback for \(sourceURL.path)")
-            do {
-                guard let handle = try? FileHandle(forReadingFrom: sourceURL) else {
-                    throw NSError(domain: "InputAttachment", code: 1,
-                                  userInfo: [NSLocalizedDescriptionKey: "cannot open source for reading"])
-                }
-                let data = (try? handle.readToEnd()) ?? Data()
-                try? handle.close()
-                guard !data.isEmpty else {
-                    throw NSError(domain: "InputAttachment", code: 2,
-                                  userInfo: [NSLocalizedDescriptionKey: "readToEnd returned empty data"])
-                }
-                try data.write(to: destURL, options: .atomic)
-                attachments.append(InputAttachment(fileName: fileName, cacheURL: destURL, kind: Self.classify(fileURL: destURL, ext: sourceURL.pathExtension.lowercased())))
-                logger.info("data-level fallback succeeded for \(fileName)")
-            } catch {
-                logger.error("Failed to cache file attachment (copy and fallback): \(error.localizedDescription)")
-            }
+            logger.error("Failed to cache file attachment: \(error.localizedDescription)")
         }
     }
 
