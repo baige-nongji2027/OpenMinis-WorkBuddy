@@ -564,7 +564,7 @@ extension AIChatViewModel {
             // TrollStore build). Fallback to a data-level read, which often
             // succeeds where the item-level copy is refused, then surface the
             // failure in the log with the source path for diagnosis.
-            logger.error("copyItem failed (\(error.localizedDescription)); trying data-level fallback for \(sourceURL.path, privacy: .public)")
+            logger.error("copyItem failed (\(error.localizedDescription)); trying data-level fallback for \(sourceURL.path)")
             do {
                 guard let handle = try? FileHandle(forReadingFrom: sourceURL) else {
                     throw NSError(domain: "InputAttachment", code: 1,
@@ -578,7 +578,7 @@ extension AIChatViewModel {
                 }
                 try data.write(to: destURL, options: .atomic)
                 attachments.append(InputAttachment(fileName: fileName, cacheURL: destURL, kind: Self.classify(fileURL: destURL, ext: sourceURL.pathExtension.lowercased())))
-                logger.info("data-level fallback succeeded for \(fileName, privacy: .public)")
+                logger.info("data-level fallback succeeded for \(fileName)")
             } catch {
                 logger.error("Failed to cache file attachment (copy and fallback): \(error.localizedDescription)")
             }

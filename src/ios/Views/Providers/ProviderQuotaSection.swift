@@ -97,12 +97,6 @@ struct ProviderQuotaSection: View {
         }
     }
 
-    private static func relative(_ date: Date) -> String {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .abbreviated
-        return f.localizedString(for: date, relativeTo: Date())
-    }
-
     // MARK: - Generic (all other providers)
 
     @ViewBuilder
