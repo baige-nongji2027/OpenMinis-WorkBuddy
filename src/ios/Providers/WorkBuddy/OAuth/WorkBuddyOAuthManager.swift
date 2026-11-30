@@ -213,8 +213,6 @@ struct WorkBuddyLoginSheet: View {
     @State private var failure: String?
     @State private var copied = false
     @State private var showInAppBrowser = false
-    @State private var showPasteAlert = false
-    @State private var pastedLink = ""
     @State private var pollTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
@@ -245,14 +243,6 @@ struct WorkBuddyLoginSheet: View {
                     } label: {
                         Label(copied ? "已复制" : "复制登录链接",
                               systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        showPasteAlert = true
-                    } label: {
-                        Label("粘贴登录链接登录", systemImage: "doc.on.clipboard")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
@@ -316,66 +306,8 @@ struct WorkBuddyLoginSheet: View {
                 WorkBuddyInAppBrowser(url: s.url)
             }
         }
-        .sheet(isPresented: $showPasteAlert) {
-            // [T-workbuddy-any-browser] Paste route: the link is opened
-            // as-is — whichever domain it carries decides the session's
-            // client identity (copilot.tencent.com/login = desktop client
-            // / usage side tagged; www.workbuddy.cn/login = web client).
-            // The poll keys off the state parameter either way.
-            NavigationView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("粘贴登录链接").font(.headline)
-                    Text("把登录页给出的链接整段粘进来（带 state 的那种）。链接用哪个域名打开，登录会话就是哪种客户端。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    TextField("https://…/login?platform=workbuddy&state=…", text: $pastedLink)
-                        .autocapitalization(.none)
-                        .autocorrectionDisabled()
-                        .textFieldStyle(.roundedBorder)
-                    Button("打开并等待登录") {
-                        showPasteAlert = false
-                        openPastedLink(pastedLink)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Spacer()
-                }
-                .padding()
-                .navigationTitle("粘贴登录")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showPasteAlert = false }
-                    }
-                }
-            }
-            .navigationViewStyle(.stack)
-        }
         .onAppear(perform: begin)
         .onDisappear { pollTask?.cancel() }
-    }
-
-    /// Open a pasted login link as-is and start polling its state.
-    private func openPastedLink(_ raw: String) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        var work = trimmed
-        if !work.lowercased().hasPrefix("http://") && !work.lowercased().hasPrefix("https://") {
-            work = "https://" + work
-        }
-        guard let url = URL(string: work), url.host != nil else {
-            failure = "这段内容不是可用的链接"
-            return
-        }
-        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        let state = comps?.queryItems?.first { $0.name == "state" }?.value
-            ?? comps?.queryItems?.first { $0.name == "loginSessionId" }?.value
-        guard let state, !state.isEmpty else {
-            failure = "链接里没有 state / loginSessionId，无法关联登录会话"
-            return
-        }
-        pastedLink = ""
-        session = WorkBuddyOAuthManager.LoginSession(url: url, state: state)
-        statusText = "等待登录完成…"
-        startPolling(state: state)
     }
 
     private func begin() {
