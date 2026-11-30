@@ -596,6 +596,9 @@ struct LLMModel: Equatable, Hashable, Identifiable, Sendable, Codable {
         id: "deepseek-v3", displayName: "DeepSeek V3", provider: "workbuddy", contextWindow: 168_000)
     static let workBuddyDeepSeekV32 = LLMModel(
         id: "deepseek-v3-2-volc", displayName: "DeepSeek V3.2", provider: "workbuddy", contextWindow: 168_000)
+    static let workBuddyDeepSeekV41Flash = LLMModel(
+        id: "deepseek-v4.1-flash", displayName: "DeepSeek V4.1 Flash", provider: "workbuddy",
+        contextWindow: 1_000_000, supportsReasoning: true)
     static let workBuddyGlm52 = LLMModel(
         id: "glm-5.2", displayName: "GLM 5.2", provider: "workbuddy", contextWindow: 168_000)
     static let workBuddyGlm53Flash = LLMModel(
@@ -605,7 +608,7 @@ struct LLMModel: Equatable, Hashable, Identifiable, Sendable, Codable {
 
     static let allWorkBuddy: [LLMModel] = [
         .workBuddyAuto, .workBuddyHy4Preview,
-        .workBuddyDeepSeekV3, .workBuddyDeepSeekV32,
+        .workBuddyDeepSeekV3, .workBuddyDeepSeekV32, .workBuddyDeepSeekV41Flash,
         .workBuddyGlm52, .workBuddyGlm53Flash, .workBuddyKimiK25,
     ]
 
