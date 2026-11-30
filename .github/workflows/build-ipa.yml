@@ -227,7 +227,15 @@ jobs:
           rm -rf Payload
           ls -la Minis-WorkBuddy.ipa
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          BUILDNUM=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          # [T-release-versioning] Every build gets its own release:
+          # <marketing>.<run number>, e.g. 1.0.49. The run number is the
+          # GitHub Actions run_number, so the Release tag tells you exactly
+          # which build produced the IPA.
+          FULL="${VERSION}.${GITHUB_RUN_NUMBER}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILDNUM=$BUILDNUM" >> "$GITHUB_ENV"
+          echo "FULL_VERSION=$FULL" >> "$GITHUB_ENV"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -238,8 +246,11 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ env.VERSION || 'dev' }}
-          name: Minis WorkBuddy ${{ env.VERSION }}
+          tag_name: v${{ env.FULL_VERSION || 'dev' }}
+          name: Minis WorkBuddy ${{ env.FULL_VERSION || 'dev' }}
+          body: |
+            Build #${{ github.run_number }} — commit ${{ github.sha }}
+            CFBundleShortVersionString ${{ env.VERSION }} · CFBundleVersion ${{ env.BUILDNUM }}
           files: Minis-WorkBuddy.ipa
           fail_on_unmatched_files: true
         env:
