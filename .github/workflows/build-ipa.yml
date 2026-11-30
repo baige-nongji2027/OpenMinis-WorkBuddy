@@ -9,6 +9,8 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 300
+    permissions:
+      contents: write
     steps:
       - name: Checkout with submodules
         uses: actions/checkout@v4
