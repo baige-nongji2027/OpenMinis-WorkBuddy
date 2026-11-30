@@ -1200,6 +1200,7 @@ struct AddProviderView: View {
         case .xAI: return AppLocalized("Sign in with xAI")
         case .kimiCode: return AppLocalized("Sign in with Kimi Code")
         case .githubCopilot: return AppLocalized("Sign in with GitHub")
+        case .workBuddy: return AppLocalized("使用 WorkBuddy / CodeBuddy 账号登录")
         case .unsupported: return AppLocalized("Sign In")
         }
     }
@@ -1231,6 +1232,7 @@ struct AddProviderView: View {
         case .openAIResponses: return "Responses API"
         case .xAI: return "xAI (Grok)"
         case .kimiCode: return "Kimi Code"
+        case .workBuddy: return "WorkBuddy"
         case .githubCopilot: return "GitHub Copilot"
         case .unsupported: return AppLocalized("Unsupported")
         }
@@ -1335,6 +1337,9 @@ struct AddProviderView: View {
         case .kimiCode:
             Image(systemName: "moon.stars")
                 .foregroundStyle(.indigo)
+        case .workBuddy:
+            Image(systemName: "bubbles.and.sparkles")
+                .foregroundStyle(.teal)
         case .githubCopilot:
             Image(systemName: "chevron.left.forwardslash.chevron.right")
                 .foregroundStyle(.primary)
@@ -1354,6 +1359,7 @@ struct AddProviderView: View {
         case .openAIResponses: return .mint
         case .xAI: return .gray
         case .kimiCode: return .indigo
+        case .workBuddy: return .teal
         case .githubCopilot: return .primary
         case .unsupported: return .gray
         }
