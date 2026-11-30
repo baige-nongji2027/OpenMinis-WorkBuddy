@@ -185,6 +185,8 @@ struct WorkBuddyLoginSheet: View {
     @State private var failure: String?
     @State private var copied = false
     @State private var showInAppBrowser = false
+    @State private var showPasteAlert = false
+    @State private var pastedLink = ""
     @State private var pollTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
@@ -220,6 +222,14 @@ struct WorkBuddyLoginSheet: View {
                     .buttonStyle(.bordered)
 
                     Button {
+                        showPasteAlert = true
+                    } label: {
+                        Label("粘贴登录链接登录（同切换 App）", systemImage: "doc.on.clipboard")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
                         showInAppBrowser = true
                     } label: {
                         Label("在 Minis 内打开登录页", systemImage: "safari")
@@ -231,7 +241,7 @@ struct WorkBuddyLoginSheet: View {
                         Text(failure)
                             .font(.footnote)
                             .foregroundColor(.red)
-                        Button("重试") { startPolling() }
+                        Button("重试") { if let s = session { startPolling(state: s.state) } }
                             .buttonStyle(.borderedProminent)
                     } else {
                         HStack(spacing: 8) {
@@ -278,6 +288,17 @@ struct WorkBuddyLoginSheet: View {
                 WorkBuddyInAppBrowser(url: s.url)
             }
         }
+        .alert("粘贴登录链接", isPresented: $showPasteAlert) {
+            TextField("https://www.workbuddy.cn/login?…", text: $pastedLink)
+                .autocapitalization(.none)
+                .autocorrectionDisabled()
+            Button("打开并等待登录") {
+                openPastedLink(pastedLink)
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("把 WorkBuddy 登录页给出的那条登录链接整段粘进来（带 state / loginSessionId 的那种）。页面登录完成后点右上角「完成」回到这里。")
+        }
         .onAppear(perform: begin)
         .onDisappear { pollTask?.cancel() }
     }
@@ -291,23 +312,54 @@ struct WorkBuddyLoginSheet: View {
                 let s = try await WorkBuddyOAuthManager.shared.beginLogin()
                 session = s
                 statusText = "等待登录完成…"
-                startPolling()
+                startPolling(state: s.state)
             } catch {
                 failure = error.localizedDescription
             }
         }
     }
 
-    private func startPolling() {
+    /// The account-switcher paste route: the user pastes a login link the
+    /// WorkBuddy web page offered (state / loginSessionId format), we open it
+    /// in the in-app browser and keep polling. The poll keys off the state
+    /// parameter of the pasted link — same server-side session the page signs.
+    private func openPastedLink(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var work = trimmed
+        if !work.lowercased().hasPrefix("http://") && !work.lowercased().hasPrefix("https://") {
+            work = "https://" + work
+        }
+        guard let url = URL(string: work), let host = url.host, !host.isEmpty else {
+            failure = "这段内容不是可用的链接"
+            return
+        }
+        // Extract state (falls back to loginSessionId when the page's link
+        // carries only that) so polling watches the same session the page
+        // will sign in on.
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let query = comps?.queryItems ?? []
+        let state = query.first { $0.name == "state" }?.value
+            ?? query.first { $0.name == "loginSessionId" }?.value
+        guard let state, !state.isEmpty else {
+            failure = "链接里没有 state / loginSessionId，无法关联登录会话"
+            return
+        }
+        pastedLink = ""
+        session = WorkBuddyOAuthManager.LoginSession(url: url, state: state)
+        statusText = "等待登录完成…"
+        showInAppBrowser = true
+        startPolling(state: state)
+    }
+
+    private func startPolling(state: String) {
         failure = nil
-        guard let s = session else { return }
         pollTask?.cancel()
         pollTask = Task {
             let deadline = Date().addingTimeInterval(300) // 5 minutes, as before
             var consecutiveErrors = 0
             while Date() < deadline && !Task.isCancelled {
                 do {
-                    let outcome = try await WorkBuddyOAuthManager.shared.pollOnce(state: s.state)
+                    let outcome = try await WorkBuddyOAuthManager.shared.pollOnce(state: state)
                     consecutiveErrors = 0
                     switch outcome {
                     case .pending:
