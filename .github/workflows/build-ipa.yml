@@ -195,8 +195,17 @@ jobs:
               echo "::error title=xcodebuild failed::exit $? — error lines follow"
               # Swift/clang diagnostics: "<file>:<line>:<col>: error: ..."
               grep -oE '[^ ]+\.(swift|h|m|c|cpp):[0-9]+:[0-9]+: error: [^ ]+.*' xcodebuild.log | head -15 | while IFS= read -r l; do echo "::error title=diag::${l:0:500}"; done
-              # fallback: lines that literally start with "error:" 
+              # fallback: lines that literally start with "error:"
               grep -E '^error: ' xcodebuild.log | head -10 | while IFS= read -r l; do echo "::error title=err::${l:0:500}"; done
+              # [T-ci-diagnostics] The greps above came back empty for runs 58
+              # and 59, so the real diagnostic never reached the annotations.
+              # Echo the tail verbatim, split into chunks small enough for an
+              # annotation, so the next failure is readable without a rerun.
+              echo "::error title=log-tail-start::$(wc -l < xcodebuild.log) lines"
+              tail -80 xcodebuild.log | while IFS= read -r l; do
+                [ -n "$l" ] && echo "::error title=t::$(printf '%s' "$l" | cut -c1-400)"
+              done
+              echo "::error title=log-tail-end::"
               exit 1
             }
           echo "::notice title=xcodebuild::succeeded"
