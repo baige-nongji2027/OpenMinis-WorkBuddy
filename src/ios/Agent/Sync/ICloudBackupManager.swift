@@ -82,7 +82,7 @@ final class ICloudBackupManager: ObservableObject {
     @Published var availableBackups: [BackupEntry] = []
 
     private let fm = FileManager.default
-    private let containerID = "iCloud.com.zx.openminis.workbuddy"
+    private let containerID = "iCloud.com.openminis.app"
 
     // MARK: - iCloud Container
 

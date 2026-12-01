@@ -232,7 +232,7 @@ final class PendingRecordChanges: @unchecked Sendable {
 final class CloudSyncEngine: ObservableObject {
     static let shared = CloudSyncEngine()
 
-    private lazy var container = CKContainer(identifier: "iCloud.com.zx.openminis.workbuddy")
+    private lazy var container = CKContainer(identifier: "iCloud.com.openminis.app")
     private let devicesZoneName = "devices"
 
     private var syncEngine: CKSyncEngine?
