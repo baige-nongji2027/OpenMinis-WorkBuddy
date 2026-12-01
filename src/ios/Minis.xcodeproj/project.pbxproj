@@ -698,7 +698,14 @@
 			files = (
 				E5E000009 /* MinisShare.appex in Embed Foundation Extensions */,
 				E5H000009 /* AgentWidgetExtension.appex in Embed Foundation Extensions */,
-				E5FP00009 /* MinisFileProvider.appex in Embed Foundation Extensions */,
+				/* [T-trollstore-fileprovider] MinisFileProvider.appex is NOT
+				   embedded: on the TrollStore build its extension cannot
+				   register its domain ("getDomains failed: 应用程序目前无法
+				   使用") and its broken domain makes the system document
+				   picker fail to resolve file bookmarks (Cocoa 257) — file
+				   attachments and the share sheet both hang. The extension
+				   only backs the file-app mount, which is sacrificed.
+				   Re-add this line if the app is ever signed normally. */
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;

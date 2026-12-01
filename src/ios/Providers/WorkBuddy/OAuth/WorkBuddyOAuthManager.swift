@@ -202,7 +202,12 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
         var req = URLRequest(url: URL(string: apiHost + "/v2/plugin/auth/token/refresh")!)
         req.httpMethod = "POST"
         req.setValue(token, forHTTPHeaderField: "X-Refresh-Token")
-        req.setValue("minis", forHTTPHeaderField: "X-Auth-Refresh-Source")
+        // [T-workbuddy-usage-side] Experimental: the usage-side label may key
+        // off this value (Apelin builds it at runtime; no literal in its
+        // binary). Round 1: "workbuddy". If the usage export still shows an
+        // empty 使用端 after a fresh login + one message, next round tries
+        // "desktop" / "plugin".
+        req.setValue("workbuddy", forHTTPHeaderField: "X-Auth-Refresh-Source")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: [String: String]())
         req = applyDeviceHeaders(req)
