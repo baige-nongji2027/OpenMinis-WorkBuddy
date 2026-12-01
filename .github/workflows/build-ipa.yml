@@ -7,11 +7,10 @@ on:
 
 jobs:
   build:
-    # [T-runner-capacity] macos-15 (arm64) was unobtainable for hours on
-    # 2026-11-30 — three runs died with "not acquired by Runner" after the
-    # 15-minute queue timeout. The Intel pool is far larger; builds take
-    # longer but actually run.
-    runs-on: macos-15-intel
+    # [T-runner-capacity] Intel was the workaround for the 2026-11-30
+    # afternoon arm64 saturation (runs 37-39). Next morning the arm64 pool
+    # is free again — back to macos-15 for the faster ~25-minute builds.
+    runs-on: macos-15
     timeout-minutes: 300
     permissions:
       contents: write
