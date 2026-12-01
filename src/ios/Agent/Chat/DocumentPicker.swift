@@ -2,89 +2,90 @@
 //  DocumentPicker.swift
 //  MinisApp
 //
-//  [T-trollstore-file-import] A UIDocumentPickerViewController wrapper with
-//  `asCopy: true`. SwiftUI's `.fileImporter` always opens the picker with
-//  `asCopy: false`, which hands back a security-scoped URL that must be
+//  [T-trollstore-file-import] The system document picker, opened in COPY mode.
+//
+//  SwiftUI's `.fileImporter` always opens `UIDocumentPickerViewController`
+//  with `asCopy: false`, which hands back a security-scoped URL that must be
 //  resolved through a bookmark — and bookmark resolution fails on this
-//  device's platform-signed build with `Cocoa 257 / Could not resolve
-//  bookmark`, so the importer's callback never receives a usable URL and
-//  attachments silently vanish. `asCopy: true` makes the system copy the
-//  chosen file into the app's own temporary directory first and hand back a
-//  plain, directly-readable file URL — the same thing Flutter's file_picker
-//  does, and why DSH Go (also a TrollStore install) can attach files while
-//  Minis cannot.
+//  device's platform-signed build (`Cocoa 257 / Could not resolve bookmark`),
+//  so the importer's callback never received a usable URL and attachments
+//  silently vanished. `asCopy: true` makes the system copy the chosen file
+//  into the app's own temporary directory first and hand back a plain,
+//  directly-readable file URL — the same thing Flutter's file_picker does
+//  (whose iOS handler this mirrors), and why DSH Go, also a TrollStore
+//  install, could attach files while Minis could not.
 //
-//  Usage: present this controller from the same place `.fileImporter` was
-//  used, and forward every returned URL to the view model.
-//
-//  Presentation: this is a UIKit controller, so it is shown through a small
-//  representable that presents it on the view controller already on screen.
-//  Wrapping the picker itself in a `.sheet` does not compile: in copy mode
-//  the initialiser is `init(forOpeningContentTypes:asCopy:)`, which takes a
-//  Bool — not the `shouldShowFileExtensions`-style parameter list.
+//  Presentation: the picker is a UIKit controller, so it is presented on the
+//  app's own top view controller rather than from inside a SwiftUI sheet. A
+//  sheet that only existed to hold the picker animated in first and was
+//  pushed aside immediately after, which read as entering the picker twice.
 //
 
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
-/// Presents the system document picker in copy mode.
-struct DocumentPickerView: UIViewControllerRepresentable {
+/// Presents the system document picker in copy mode, on the app's own
+/// controller. One `present(_:…)` call per tap; the picker dismisses itself.
+enum DocumentPickerView {
     /// Content types to offer. Matches the old `.fileImporter` list.
-    var contentTypes: [UTType] = [
+    static let defaultContentTypes: [UTType] = [
         .image, .pdf, .plainText, .json, .sourceCode,
         .presentation, .spreadsheet, .data, .movie, .audio,
     ]
-    var allowsMultipleSelection = false
-    /// Called with the picked copies (already inside the app's temp dir).
-    var onPick: ([URL]) -> Void
-    /// Called when the user cancels, so the caller can reset its flag.
-    var onCancel: () -> Void = {}
 
-    func makeUIViewController(context: Context) -> UIViewController {
-        // A zero-size host; the picker itself is presented on the app's
-        // view controller by updateUIViewController.
-        let host = UIViewController()
-        host.view.isUserInteractionEnabled = false
-        host.view.backgroundColor = .clear
-        return host
-    }
-
-    func updateUIViewController(_ host: UIViewController, context: Context) {
-        guard !context.coordinator.presented else { return }
-        // Present from whatever is on screen anyway, which is the app's view
-        // controller — not this zero-size host, which is only here so the
-        // sheet has something to show.
-        let presenter = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }?
-            .keyWindow?.rootViewController
-        // Wait until a presenter exists; presenting from a detached
-        // controller is a no-op.
-        DispatchQueue.main.async {
-            guard let presenter, !context.coordinator.presented else { return }
-            context.coordinator.presented = true
-
-            let picker = UIDocumentPickerViewController(
-                forOpeningContentTypes: contentTypes,
-                asCopy: true)
-            picker.allowsMultipleSelection = allowsMultipleSelection
-            picker.shouldShowFileExtensions = true
-            picker.delegate = context.coordinator
-
-            var top: UIViewController = presenter
-            while let presented = top.presentedViewController { top = presented }
-            top.present(picker, animated: true)
+    /// The delegate stays alive for as long as its picker is on screen.
+    private static var retained: [PickerDelegate] = [] {
+        didSet {
+            retained.removeAll { $0.finished }
         }
     }
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick, onCancel: onCancel)
+    /// Shows the picker. `onPick` receives the picked copies, which are
+    /// already inside the app's temporary directory.
+    static func present(
+        types: [UTType] = defaultContentTypes,
+        allowsMultipleSelection: Bool = false,
+        onPick: @escaping ([URL]) -> Void,
+        onCancel: @escaping () -> Void = {}
+    ) {
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: types,
+            asCopy: true)
+        picker.allowsMultipleSelection = allowsMultipleSelection
+        picker.shouldShowFileExtensions = true
+
+        let delegate = PickerDelegate(onPick: onPick, onCancel: onCancel)
+        picker.delegate = delegate
+        retained.append(delegate)
+
+        topViewController()?.present(picker, animated: true)
     }
 
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+    /// The frontmost view controller: the one a sheet or an alert would be
+    /// shown from, wherever the app currently is.
+    private static func topViewController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+            ?? UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first
+        let window = scene?.keyWindow ?? scene?.windows.first { $0.isKeyWindow }
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController {
+            // An alert or another modal is on top; present above it.
+            if presented is UIAlertController { break }
+            top = presented
+        }
+        return top
+    }
+
+    private final class PickerDelegate: NSObject, UIDocumentPickerDelegate {
         private let onPick: ([URL]) -> Void
         private let onCancel: () -> Void
-        var presented = false
+        /// Set once the picker answered, so the registry can drop it.
+        private(set) var finished = false
 
         init(onPick: @escaping ([URL]) -> Void, onCancel: @escaping () -> Void) {
             self.onPick = onPick
@@ -92,10 +93,12 @@ struct DocumentPickerView: UIViewControllerRepresentable {
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            finished = true
             onPick(urls)
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            finished = true
             onCancel()
         }
     }

@@ -1318,17 +1318,24 @@ struct AIChatView: View {
         // opened with asCopy: true: its security-scoped URLs cannot be
         // resolved on this build (Cocoa 257), so the callback never got a
         // usable file. The copy-mode picker hands back plain temp-dir files.
-        .sheet(isPresented: $showDocumentPicker) {
-            DocumentPickerView { urls in
-                showDocumentPicker = false
-                minisLogger.info("documentPicker (copy mode) returned \(urls.count) urls: \(urls.map { $0.path })")
-                for url in urls {
-                    vm.addFileAttachment(from: url)
-                }
-            } onCancel: {
-                showDocumentPicker = false
-            }
-            .frame(width: 0, height: 0)
+        //
+        // [T-trollstore-file-import] The file picker itself is presented on
+        // the chat controller, NOT from a sheet: a sheet that only exists to
+        // be pushed aside made the sheet and the picker animate in one after
+        // the other, which reads as entering the picker twice.
+        .onChange(of: showDocumentPicker) { on in
+            guard on else { return }
+            showDocumentPicker = false
+            DocumentPickerView.present(
+                types: DocumentPickerView.defaultContentTypes,
+                allowsMultipleSelection: false,
+                onPick: { urls in
+                    minisLogger.info("documentPicker (copy mode) returned \(urls.count) urls: \(urls.map { $0.path })")
+                    for url in urls {
+                        vm.addFileAttachment(from: url)
+                    }
+                },
+                onCancel: {})
         }
         // [T-minisurl-wrong-active-session] A draft opened from the UI has
         // sessionId nil at onAppear; when send() creates the real session,
