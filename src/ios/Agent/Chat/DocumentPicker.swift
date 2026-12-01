@@ -41,18 +41,27 @@ struct DocumentPickerView: UIViewControllerRepresentable {
     var onCancel: () -> Void = {}
 
     func makeUIViewController(context: Context) -> UIViewController {
-        // A zero-size host controller; the picker is presented on top of it.
+        // A zero-size host; the picker itself is presented on the app's
+        // view controller by updateUIViewController.
         let host = UIViewController()
         host.view.isUserInteractionEnabled = false
+        host.view.backgroundColor = .clear
         return host
     }
 
     func updateUIViewController(_ host: UIViewController, context: Context) {
         guard !context.coordinator.presented else { return }
-        // Wait until the host is in a window; presenting from a detached
+        // Present from whatever is on screen anyway, which is the app's view
+        // controller — not this zero-size host, which is only here so the
+        // sheet has something to show.
+        let presenter = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?
+            .keyWindow?.rootViewController
+        // Wait until a presenter exists; presenting from a detached
         // controller is a no-op.
         DispatchQueue.main.async {
-            guard host.view.window != nil, !context.coordinator.presented else { return }
+            guard let presenter, !context.coordinator.presented else { return }
             context.coordinator.presented = true
 
             let picker = UIDocumentPickerViewController(
@@ -62,9 +71,7 @@ struct DocumentPickerView: UIViewControllerRepresentable {
             picker.shouldShowFileExtensions = true
             picker.delegate = context.coordinator
 
-            // Present from whatever is already on screen so the picker is
-            // not covered by a dismissal animation.
-            var top: UIViewController = host
+            var top: UIViewController = presenter
             while let presented = top.presentedViewController { top = presented }
             top.present(picker, animated: true)
         }
