@@ -201,6 +201,21 @@ jobs:
           set -e
           echo "xcodebuild-exit=$RC"
           tail -60 xcodebuild.log
+          # [T-ci-diagnostics] The GitHub log view shows the annotations
+          # reliably but not this step's stdout (runs 58-61). Whatever the
+          # build actually complained about goes into an annotation as well,
+          # one annotation per line, well inside the 10-per-step allowance.
+          if [ "$RC" -ne 0 ]; then
+            {
+              grep -oE '[^ ]+\.(swift|h|m|c|cpp):[0-9]+:[0-9]+: error: .*' xcodebuild.log | head -4
+              grep -E '^error: |^\*\* BUILD FAILED|BUILD FAILED' xcodebuild.log | head -2
+              grep -oE '(fatal error|error): .*' xcodebuild.log | grep -v 'architecture\|not found for' | head -3
+            } > diag.txt
+            [ -s diag.txt ] || grep -iE 'error' xcodebuild.log | head -4 > diag.txt
+            nl -ba diag.txt | while IFS= read -r l; do
+              echo "::error title=bd::$(printf '%s' "$l" | cut -c1-600)"
+            done
+          fi
           if [ "$RC" -ne 0 ]; then
             exit "$RC"
           fi
