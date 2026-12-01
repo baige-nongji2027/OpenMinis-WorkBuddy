@@ -11,10 +11,21 @@ enum SharedContainerStore {
         UserDefaults(suiteName: appGroupID)
     }
 
-    /// Directory in the shared container for transferring attachment files.
+    /// Directory for transferring attachment files into the main app.
+    ///
+    /// [T-share-no-app-group] The App Group container does not exist for a
+    /// TrollStore-signed build (neither this app nor the one it is compared
+    /// with holds the entitlement), so `containerURL(...)` returns nil here.
+    /// Fall back to a folder in the app's own Documents: the main app writes
+    /// and reads it directly, and the Share Extension reaches it through
+    /// `ShareTransfer`, which resolves the host container itself.
     static var sharedFileDirectory: URL? {
-        FileManager.default
+        if let group = FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: appGroupID)?
+            .appendingPathComponent("ShareExtension", isDirectory: true) {
+            return group
+        }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
             .appendingPathComponent("ShareExtension", isDirectory: true)
     }
 

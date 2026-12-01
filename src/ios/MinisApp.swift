@@ -547,6 +547,11 @@ struct MinisApp: App {
 
                 ViewModelCache.shared.resumeAllStreamingUI()
 
+                // [T-share-no-app-group] A share from the Files app stages its
+                // files in Documents/SharedInbox and opens minis://share; pick
+                // them up here as well, not only on first appearance.
+                shareCoordinator.checkForPendingShare()
+
                 SessionLockStore.shared.evaluateAppLock()
 
                 CrashReporter.shared.onAppLaunch()

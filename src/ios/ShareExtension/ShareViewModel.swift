@@ -2,8 +2,14 @@ import Foundation
 import UIKit
 import UniformTypeIdentifiers
 
-/// Processes NSExtensionItems from the share sheet, saves files to the shared
-/// container, and writes a PendingShare for the main app to consume.
+/// Processes NSExtensionItems from the share sheet and stages them where the
+/// main app can pick them up.
+///
+/// [T-share-no-app-group] Files are staged through `ShareTransfer` — into the
+/// host app's own data container — because the App Group container this used
+/// to rely on does not exist for a TrollStore install (neither this app nor
+/// the one it was compared with holds the entitlement), so every copy failed
+/// silently and a share sat on its loading screen.
 ///
 /// Main-actor bound: the view controller reads its state when the time limit
 /// cuts processing short, while a provider load may still be suspended.
@@ -15,6 +21,12 @@ final class ShareViewModel {
     /// `ShareItemRules.reduce` decide what one share keeps.
     private var candidates: [ShareItemRules.Candidate] = []
     private var currentGroup = 0
+    /// Local copies of shared files, moved to the host app when saving.
+    private var stagedFiles: [URL] = []
+    /// Staging directory inside the extension's own container; emptied when
+    /// the share is staged for the host app.
+    private var scratchDirectory: URL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("share-scratch", isDirectory: true)
 
     /// How many items this share produced (after `processExtensionItems`).
     var itemCount: Int { pendingItems.count }
@@ -23,11 +35,9 @@ final class ShareViewModel {
     func processExtensionItems(_ extensionItems: [NSExtensionItem]) async {
         pendingItems.removeAll()
         candidates.removeAll()
-
-        let fm = FileManager.default
-        if let dir = SharedContainerStore.sharedFileDirectory {
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
+        stagedFiles.removeAll()
+        try? FileManager.default.removeItem(at: scratchDirectory)
+        try? FileManager.default.createDirectory(at: scratchDirectory, withIntermediateDirectories: true)
 
         for (group, extensionItem) in extensionItems.enumerated() {
             guard let attachments = extensionItem.attachments else { continue }
@@ -69,8 +79,11 @@ final class ShareViewModel {
                     return .init(kind: .inlineText, value: candidate.value)
                 }
                 let fileName = "shared-text-\(UUID().uuidString.prefix(8)).txt"
-                guard let dir = SharedContainerStore.sharedFileDirectory else { return nil }
-                try? candidate.value.write(to: dir.appendingPathComponent(fileName), atomically: true, encoding: .utf8)
+                let dest = scratchDirectory.appendingPathComponent(fileName)
+                guard (try? candidate.value.write(to: dest, atomically: true, encoding: .utf8)) != nil else {
+                    return nil
+                }
+                stagedFiles.append(dest)
                 return .init(kind: .attachment, value: fileName)
             }
         }
@@ -80,28 +93,29 @@ final class ShareViewModel {
         candidates.append(.init(source: source, value: value, group: currentGroup))
     }
 
-    /// Save pending share and return true on success.
-    /// [T-share-buffer-merge] MERGE with any unconsumed previous share instead
-    /// of overwriting it. Rapid consecutive shares (user shares screenshot A,
-    /// then B a few seconds later, before the main app ran
-    /// processPendingShare) used to silently lose A: this save() replaced the
-    /// App Group record wholesale. Attachment file names are UUID-suffixed so
-    /// the merged item lists never collide on disk. The 300s window matches
-    /// checkForPendingShare's staleness cutoff; anything older is abandoned
-    /// content whose files the main app will clean up.
+    /// Hands what was shared to the main app and returns true when it got
+    /// there. Inline text and the staged files go through `ShareTransfer`,
+    /// which writes into the host app's own container.
     func save() -> Bool {
         guard !pendingItems.isEmpty else { return false }
-        var items = pendingItems
-        if let existing = SharedContainerStore.loadPendingShare(),
-           Date().timeIntervalSince(existing.timestamp) < 300 {
-            NSLog("[ShareExt] save: merging %d existing unconsumed items with %d new",
-                  existing.items.count, pendingItems.count)
-            // [T-share-one-link] The same link shared twice in a row stays one line.
-            items = ShareItemRules.merge(existing: existing.items, new: items)
-        }
-        let share = PendingShare(items: items, timestamp: Date())
-        SharedContainerStore.savePendingShare(share)
-        return true
+
+        let text = pendingItems
+            .filter { $0.kind == .inlineText }
+            .map(\.value)
+            .joined(separator: "\n")
+        // `pendingItems` keeps the staged file names; map them back to the
+        // copies in the scratch directory.
+        let attachmentFiles: [URL] = pendingItems
+            .filter { $0.kind == .attachment }
+            .compactMap { item in
+                stagedFiles.first { $0.lastPathComponent == item.value }
+            }
+
+        let ok = ShareTransfer.stage(text: text.isEmpty ? nil : text, files: attachmentFiles)
+        NSLog("[ShareExt] staged %d files + text=%d into host container: %@",
+              attachmentFiles.count, text.isEmpty ? 0 : 1, ok ? "true" : "false")
+        try? FileManager.default.removeItem(at: scratchDirectory)
+        return ok
     }
 
     // MARK: - Processors
@@ -112,39 +126,57 @@ final class ShareViewModel {
 
         // file:// URLs are local files — treat as file attachment, not inline text
         if url.isFileURL {
-            await copyFileToShared(from: url)
+            copyFile(from: url)
             return
         }
 
         add(.webURL, url.absoluteString)
     }
 
-    /// Copy a local file URL to the shared container as an attachment.
-    private func copyFileToShared(from url: URL) async {
+    /// Copy a local file into the extension's scratch directory, as an
+    /// attachment. Images are re-encoded as JPEG so the host app gets a type
+    /// every model accepts.
+    private func copyFile(from url: URL) {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
-        // If it's an image, process through image pipeline for JPEG conversion
         let ext = url.pathExtension.lowercased()
         if ["jpg", "jpeg", "png", "gif", "webp", "heic"].contains(ext),
            let data = try? Data(contentsOf: url),
-           let image = UIImage(data: data) {
-            let fileName = "shared-image-\(UUID().uuidString.prefix(8)).jpg"
-            if let dir = SharedContainerStore.sharedFileDirectory,
-               let jpegData = image.jpegData(compressionQuality: 0.85) {
-                let fileURL = dir.appendingPathComponent(fileName)
-                try? jpegData.write(to: fileURL)
-                add(.attachment, fileName)
-            }
+           let image = UIImage(data: data),
+           let jpegData = image.jpegData(compressionQuality: 0.85) {
+            store(data: jpegData, as: "shared-image-\(UUID().uuidString.prefix(8)).jpg")
             return
         }
 
-        // General file copy
-        let fileName = "shared-\(UUID().uuidString.prefix(8))_\(url.lastPathComponent)"
-        if let dir = SharedContainerStore.sharedFileDirectory {
-            let destURL = dir.appendingPathComponent(fileName)
-            try? FileManager.default.copyItem(at: url, to: destURL)
-            add(.attachment, fileName)
+        store(file: url, as: "shared-\(UUID().uuidString.prefix(8))_\(url.lastPathComponent)")
+    }
+
+    private func store(data: Data, as name: String) {
+        let dest = scratchDirectory.appendingPathComponent(name)
+        do {
+            try data.write(to: dest)
+            stagedFiles.append(dest)
+            add(.attachment, name)
+        } catch {
+            NSLog("[ShareExt] store failed for %@: %@", name, error.localizedDescription)
+        }
+    }
+
+    private func store(file url: URL, as name: String) {
+        let dest = scratchDirectory.appendingPathComponent(name)
+        do {
+            var coordErr: NSError?
+            var copyErr: Error?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordErr) { readURL in
+                do { try FileManager.default.copyItem(at: readURL, to: dest) } catch { copyErr = error }
+            }
+            if let coordErr { throw coordErr }
+            if let copyErr { throw copyErr }
+            stagedFiles.append(dest)
+            add(.attachment, name)
+        } catch {
+            NSLog("[ShareExt] copy failed for %@: %@", url.lastPathComponent, error.localizedDescription)
         }
     }
 
@@ -157,25 +189,18 @@ final class ShareViewModel {
     }
 
     private func processImage(_ provider: NSItemProvider) async {
-        if let item = try? await provider.loadItem(forTypeIdentifier: UTType.image.identifier) {
-            var image: UIImage?
-            if let uiImage = item as? UIImage {
-                image = uiImage
-            } else if let imageData = item as? Data {
-                image = UIImage(data: imageData)
-            } else if let url = item as? URL, let data = try? Data(contentsOf: url) {
-                image = UIImage(data: data)
-            }
+        guard let item = try? await provider.loadItem(forTypeIdentifier: UTType.image.identifier) else { return }
+        var image: UIImage?
+        if let uiImage = item as? UIImage {
+            image = uiImage
+        } else if let imageData = item as? Data {
+            image = UIImage(data: imageData)
+        } else if let url = item as? URL, let data = try? Data(contentsOf: url) {
+            image = UIImage(data: data)
+        }
 
-            if let image {
-                let fileName = "shared-image-\(UUID().uuidString.prefix(8)).jpg"
-                if let dir = SharedContainerStore.sharedFileDirectory,
-                   let jpegData = image.jpegData(compressionQuality: 0.85) {
-                    let fileURL = dir.appendingPathComponent(fileName)
-                    try? jpegData.write(to: fileURL)
-                    add(.attachment, fileName)
-                }
-            }
+        if let image, let jpegData = image.jpegData(compressionQuality: 0.85) {
+            store(data: jpegData, as: "shared-image-\(UUID().uuidString.prefix(8)).jpg")
         }
     }
 
@@ -183,31 +208,15 @@ final class ShareViewModel {
         guard let item = try? await provider.loadItem(forTypeIdentifier: UTType.movie.identifier),
               let url = item as? URL else { return }
 
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-
         let ext = url.pathExtension.lowercased()
         let suffix = ext.isEmpty ? "mov" : ext
-        let fileName = "shared-video-\(UUID().uuidString.prefix(8)).\(suffix)"
-        if let dir = SharedContainerStore.sharedFileDirectory {
-            let destURL = dir.appendingPathComponent(fileName)
-            try? FileManager.default.copyItem(at: url, to: destURL)
-            add(.attachment, fileName)
-        }
+        store(file: url, as: "shared-video-\(UUID().uuidString.prefix(8)).\(suffix)")
     }
 
     private func processFile(_ provider: NSItemProvider) async {
         guard let item = try? await provider.loadItem(forTypeIdentifier: UTType.item.identifier),
               let url = item as? URL else { return }
 
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-
-        let fileName = "shared-\(UUID().uuidString.prefix(8))_\(url.lastPathComponent)"
-        if let dir = SharedContainerStore.sharedFileDirectory {
-            let destURL = dir.appendingPathComponent(fileName)
-            try? FileManager.default.copyItem(at: url, to: destURL)
-            add(.attachment, fileName)
-        }
+        store(file: url, as: "shared-\(UUID().uuidString.prefix(8))_\(url.lastPathComponent)")
     }
 }

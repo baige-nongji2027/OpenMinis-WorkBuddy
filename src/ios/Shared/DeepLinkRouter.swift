@@ -57,6 +57,11 @@ enum DeepLinkRouter {
             // Funnel through ShareCoordinator so any leftover
             // fullScreenCover (gallery / WebApp / camera) is dismissed
             // before the share UI tries to surface.
+            //
+            // [T-share-no-app-group] The extension stages the shared files in
+            // Documents/SharedInbox rather than an App Group container; take
+            // them before raising so the composer has something to show.
+            shareCoordinator.importStagedInbox()
             shareCoordinator.raisePendingShare()
 
         case "views":

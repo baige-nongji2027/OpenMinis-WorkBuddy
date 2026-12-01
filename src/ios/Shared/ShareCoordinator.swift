@@ -221,6 +221,12 @@ final class ShareCoordinator: ObservableObject {
     /// Check for stale pending shares on app launch (e.g. if the extension wrote one but the URL didn't fire).
     func checkForPendingShare() {
         shareLog.info("[Share] checkForPendingShare called")
+        // [T-share-no-app-group] The extension stages what was shared in this
+        // app's own Documents/SharedInbox (ShareTransfer), because the App
+        // Group container does not exist for this build. Take it first.
+        if importStagedInbox() {
+            return
+        }
         if let pending = SharedContainerStore.loadPendingShare() {
             let age = Date().timeIntervalSince(pending.timestamp)
             shareLog.info("[Share] Found pending share: \(pending.items.count) items, age=\(String(format: "%.1f", age))s")
@@ -234,5 +240,44 @@ final class ShareCoordinator: ObservableObject {
         } else {
             shareLog.info("[Share] No pending share found")
         }
+    }
+
+    /// Takes whatever the Share Extension staged in this app's Documents
+    /// (ShareTransfer) and raises it as a pending share. Returns true when
+    /// there was something to take.
+    ///
+    /// The staged files are moved into the app's own attachment staging area
+    /// first, so the inbox can be emptied before the chat view consumes them.
+    @discardableResult
+    func importStagedInbox() -> Bool {
+        guard let (manifest, urls) = ShareTransfer.consume() else { return false }
+        shareLog.info("[Share] staged inbox: \(urls.count) files, text=\(manifest.text == nil ? "no" : "yes")")
+        guard let dir = SharedContainerStore.sharedFileDirectory
+                ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("ShareStaging", isDirectory: true)
+        else { return false }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        var items: [PendingShare.Item] = []
+        for url in urls {
+            let dest = dir.appendingPathComponent(url.lastPathComponent)
+            try? FileManager.default.removeItem(at: dest)
+            do {
+                try FileManager.default.moveItem(at: url, to: dest)
+                items.append(PendingShare.Item(kind: .attachment, value: url.lastPathComponent))
+            } catch {
+                shareLog.error("[Share] staged inbox: could not move \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        if let text = manifest.text, !text.isEmpty {
+            items.append(PendingShare.Item(kind: .inlineText, value: text))
+        }
+        guard !items.isEmpty else {
+            ShareTransfer.cleanInbox()
+            return false
+        }
+        ShareTransfer.cleanInbox()
+        SharedContainerStore.savePendingShare(PendingShare(items: items, timestamp: Date()))
+        Task { @MainActor in raisePendingShare() }
+        return true
     }
 }
