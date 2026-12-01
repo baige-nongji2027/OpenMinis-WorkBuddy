@@ -205,8 +205,12 @@ jobs:
           # diagnostic never showed. The build's status is captured instead
           # and the log is echoed here, on the normal path.
           set +e
+          # [T-ci-diagnostics] -quiet keeps xcodebuild.log to diagnostics and
+          # errors instead of megabytes of build progress; the log's last
+          # lines are then what actually went wrong.
           xcodebuild -project src/ios/Minis.xcodeproj -scheme Minis \
-            -configuration Release -destination 'generic/platform=iOS' \
+            -configuration Release -quiet \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
             > xcodebuild.log 2>&1
           RC=$?
