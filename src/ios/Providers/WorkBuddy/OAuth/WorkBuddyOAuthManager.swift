@@ -4,6 +4,14 @@ import WebKit
 import SwiftUI
 import UIKit
 
+/// Selector target for the login browser's Done button: dismisses whatever
+/// presented it. Lives on UIViewController so #selector can find it.
+extension UIViewController {
+    @objc func dismissSelf() {
+        dismiss(animated: true)
+    }
+}
+
 /// Account login for WorkBuddy (CodeBuddy China plan).
 ///
 /// Flow (verified against the live server, see [T-workbuddy-state]):
@@ -409,9 +417,13 @@ struct WorkBuddyInAppBrowser: UIViewControllerRepresentable {
         vc.view.backgroundColor = .systemBackground
 
         // Done button to close the sheet (SFSafariViewController provided one).
-        let done = UIBarButtonItem(title: "完成", style: .done) { _ in
-            vc.dismiss(animated: true)
-        }
+        // UIBarButtonItem has no closure initializer — use the Objective-C
+        // target/action pair with an explicit handler object.
+        let done = UIBarButtonItem(
+            title: "完成",
+            style: .done,
+            target: vc,
+            action: #selector(UIViewController.dismissSelf))
         vc.navigationItem.rightBarButtonItem = done
         let nav = UINavigationController(rootViewController: vc)
         nav.modalPresentationStyle = .pageSheet
