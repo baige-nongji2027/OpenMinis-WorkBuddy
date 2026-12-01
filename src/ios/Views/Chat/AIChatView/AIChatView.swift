@@ -1319,7 +1319,7 @@ struct AIChatView: View {
         // resolved on this build (Cocoa 257), so the callback never got a
         // usable file. The copy-mode picker hands back plain temp-dir files.
         .sheet(isPresented: $showDocumentPicker) {
-            DocumentPicker { urls in
+            DocumentPickerView { urls in
                 showDocumentPicker = false
                 minisLogger.info("documentPicker (copy mode) returned \(urls.count) urls: \(urls.map { $0.path })")
                 for url in urls {
@@ -1328,6 +1328,7 @@ struct AIChatView: View {
             } onCancel: {
                 showDocumentPicker = false
             }
+            .frame(width: 0, height: 0)
         }
         // [T-minisurl-wrong-active-session] A draft opened from the UI has
         // sessionId nil at onAppear; when send() creates the real session,

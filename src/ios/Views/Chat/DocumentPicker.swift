@@ -17,34 +17,58 @@
 //  Usage: present this controller from the same place `.fileImporter` was
 //  used, and forward every returned URL to the view model.
 //
+//  Presentation: this is a UIKit controller, so it is shown through a small
+//  representable that presents it on the view controller already on screen.
+//  Wrapping the picker itself in a `.sheet` does not compile: in copy mode
+//  the initialiser is `init(forOpeningContentTypes:asCopy:)`, which takes a
+//  Bool — not the `shouldShowFileExtensions`-style parameter list.
+//
 
 import SwiftUI
 import UniformTypeIdentifiers
 
 /// Presents the system document picker in copy mode.
-struct DocumentPicker: UIViewControllerRepresentable {
+struct DocumentPickerView: UIViewControllerRepresentable {
     /// Content types to offer. Matches the old `.fileImporter` list.
     var contentTypes: [UTType] = [
         .image, .pdf, .plainText, .json, .sourceCode,
         .presentation, .spreadsheet, .data, .movie, .audio,
     ]
-    var allowsMultipleSelection = true
+    var allowsMultipleSelection = false
     /// Called with the picked copies (already inside the app's temp dir).
     var onPick: ([URL]) -> Void
     /// Called when the user cancels, so the caller can reset its flag.
     var onCancel: () -> Void = {}
 
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: contentTypes,
-            asCopy: true)
-        picker.allowsMultipleSelection = allowsMultipleSelection
-        picker.shouldShowFileExtensions = true
-        picker.delegate = context.coordinator
-        return picker
+    func makeUIViewController(context: Context) -> UIViewController {
+        // A zero-size host controller; the picker is presented on top of it.
+        let host = UIViewController()
+        host.view.isUserInteractionEnabled = false
+        return host
     }
 
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+    func updateUIViewController(_ host: UIViewController, context: Context) {
+        guard !context.coordinator.presented else { return }
+        // Wait until the host is in a window; presenting from a detached
+        // controller is a no-op.
+        DispatchQueue.main.async {
+            guard host.view.window != nil, !context.coordinator.presented else { return }
+            context.coordinator.presented = true
+
+            let picker = UIDocumentPickerViewController(
+                forOpeningContentTypes: contentTypes,
+                asCopy: true)
+            picker.allowsMultipleSelection = allowsMultipleSelection
+            picker.shouldShowFileExtensions = true
+            picker.delegate = context.coordinator
+
+            // Present from whatever is already on screen so the picker is
+            // not covered by a dismissal animation.
+            var top: UIViewController = host
+            while let presented = top.presentedViewController { top = presented }
+            top.present(picker, animated: true)
+        }
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onPick: onPick, onCancel: onCancel)
@@ -53,6 +77,7 @@ struct DocumentPicker: UIViewControllerRepresentable {
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         private let onPick: ([URL]) -> Void
         private let onCancel: () -> Void
+        var presented = false
 
         init(onPick: @escaping ([URL]) -> Void, onCancel: @escaping () -> Void) {
             self.onPick = onPick
