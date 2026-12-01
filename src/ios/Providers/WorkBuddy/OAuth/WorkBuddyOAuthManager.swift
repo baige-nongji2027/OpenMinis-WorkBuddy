@@ -1,5 +1,6 @@
 import Foundation
 import SafariServices
+import WebKit
 import SwiftUI
 import UIKit
 
@@ -388,17 +389,34 @@ struct WorkBuddyLoginSheet: View {
     }
 }
 
-/// In-app browser for the WorkBuddy login page. Keeps the user inside Minis
-/// (matching the original ASWebAuthenticationSession behaviour) while the
-/// sheet behind keeps polling the server-side state.
+/// In-app browser for the WorkBuddy login page. WKWebView (not
+/// SFSafariViewController) so the login page's own requests carry the
+/// WorkBuddy client UA: the usage side is stamped from the session the
+/// login page signs, and that page talks with the WebView's UA — a plain
+/// SFSafariViewController would sign a web-client session (no usage side),
+/// which is exactly what happened on runs 44-49.
 struct WorkBuddyInAppBrowser: UIViewControllerRepresentable {
     let url: URL
 
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let vc = SFSafariViewController(url: url)
-        vc.preferredBarTintColor = .systemBackground
-        return vc
+    func makeUIViewController(context: Context) -> UIViewController {
+        let config = WKWebViewConfiguration()
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.customUserAgent = "WorkBuddy/5.5.6"
+        webView.load(URLRequest(url: url))
+
+        let vc = UIViewController()
+        vc.view = webView
+        vc.view.backgroundColor = .systemBackground
+
+        // Done button to close the sheet (SFSafariViewController provided one).
+        let done = UIBarButtonItem(title: "完成", style: .done) { _ in
+            vc.dismiss(animated: true)
+        }
+        vc.navigationItem.rightBarButtonItem = done
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .pageSheet
+        return nav
     }
 
-    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
+    func updateUIViewController(_ vc: UIViewController, context: Context) {}
 }
