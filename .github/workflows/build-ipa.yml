@@ -251,15 +251,26 @@ jobs:
           echo "App bundle: $APP"
           test -n "$APP" || { echo "::error title=No .app found::see products/dd-tree notices above"; exit 1; }
           ENT_FILE="src/ios/Minis.entitlements"
-          if [ -f "$ENT_FILE" ]; then
-            find "$APP" -type f | while read -r m; do
-              file "$m" | grep -q Mach-O && ldid -S"$PWD/$ENT_FILE" -Cadhoc "$m" || true
-            done
-          else
-            find "$APP" -type f | while read -r m; do
-              file "$m" | grep -q Mach-O && ldid -S -Cadhoc "$m" || true
-            done
-          fi
+          # [T-share-extension-entitlements] Each bundle gets its own
+          # entitlements: an .appex signed with the host app's file loses its
+          # App Group and cannot reach the shared container, so a share from
+          # the Files app just sat on its loading screen.
+          for m in $(find "$APP" -type f); do
+            file "$m" | grep -q Mach-O || continue
+            case "$m" in
+              */PlugIns/MinisShare.appex/*) E=src/ios/ShareExtension/ShareExtension.entitlements ;;
+              */PlugIns/AgentWidgetExtension.appex/*) E=src/ios/AgentWidget/AgentWidget.entitlements ;;
+              */PlugIns/*.appex/*) E="" ;;
+              *) E="$ENT_FILE" ;;
+            esac
+            if [ -n "$E" ] && [ -f "$E" ]; then
+              echo "sign: $m <- $E"
+              ldid -S"$PWD/$E" -Cadhoc "$m" || true
+            else
+              echo "sign: $m <- (none)"
+              ldid -S -Cadhoc "$m" || true
+            fi
+          done
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qry Minis-WorkBuddy.ipa Payload
