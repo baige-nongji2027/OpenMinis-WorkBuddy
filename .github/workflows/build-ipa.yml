@@ -188,26 +188,22 @@ jobs:
       - name: Build app (unsigned)
         run: |
           set -o pipefail
+          # [T-ci-diagnostics] The `|| { ...; }` error branch used to stop
+          # after its first two annotations (runs 58-60), so the xcodebuild
+          # diagnostic never showed. The build's status is captured instead
+          # and the log is echoed here, on the normal path.
+          set +e
           xcodebuild -project src/ios/Minis.xcodeproj -scheme Minis \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
-            2>&1 | tee xcodebuild.log || {
-              echo "::error title=xcodebuild failed::exit $? — error lines follow"
-              # Swift/clang diagnostics: "<file>:<line>:<col>: error: ..."
-              grep -oE '[^ ]+\.(swift|h|m|c|cpp):[0-9]+:[0-9]+: error: [^ ]+.*' xcodebuild.log | head -15 | while IFS= read -r l; do echo "::error title=diag::${l:0:500}"; done
-              # fallback: lines that literally start with "error:"
-              grep -E '^error: ' xcodebuild.log | head -10 | while IFS= read -r l; do echo "::error title=err::${l:0:500}"; done
-              # [T-ci-diagnostics] The greps above came back empty for runs 58
-              # and 59, so the real diagnostic never reached the annotations.
-              # Echo the tail verbatim, split into chunks small enough for an
-              # annotation, so the next failure is readable without a rerun.
-              echo "::error title=log-tail-start::$(wc -l < xcodebuild.log) lines"
-              tail -80 xcodebuild.log | while IFS= read -r l; do
-                [ -n "$l" ] && echo "::error title=t::$(printf '%s' "$l" | cut -c1-400)"
-              done
-              echo "::error title=log-tail-end::"
-              exit 1
-            }
+            > xcodebuild.log 2>&1
+          RC=$?
+          set -e
+          echo "xcodebuild-exit=$RC"
+          tail -60 xcodebuild.log
+          if [ "$RC" -ne 0 ]; then
+            exit "$RC"
+          fi
           echo "::notice title=xcodebuild::succeeded"
           echo "::notice title=products::$(ls build/DD/Build/Products/Release-iphoneos/ 2>&1 | tr '\n' ' ' | cut -c1-380)"
           echo "::notice title=dd-tree::$(find build/DD -maxdepth 3 -name '*.app' -o -maxdepth 3 -name 'Products' 2>/dev/null | tr '\n' ' ' | cut -c1-380)"
