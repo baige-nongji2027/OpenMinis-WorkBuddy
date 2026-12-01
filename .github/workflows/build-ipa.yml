@@ -185,6 +185,18 @@ jobs:
       - name: Copy provider customization template
         run: cp src/ios/Configs/ProviderCustomization.xcconfig.example src/ios/Configs/ProviderCustomization.xcconfig
 
+      - name: CI annotation probe
+        if: vars.CI_PROBE == '1'
+        run: |
+          set +e
+          sh .ci/probe.sh
+          RC=$?
+          set -e
+          echo "probe-exit=$RC"
+          echo "::error title=probe-a::stdout-then-annotation"
+          echo "::error title=probe-b::$(printf '%s' "$(tail -1 xcodebuild.log 2>/dev/null || echo no-log)")"
+          exit "$RC"
+
       - name: Build app (unsigned)
         run: |
           set -o pipefail
