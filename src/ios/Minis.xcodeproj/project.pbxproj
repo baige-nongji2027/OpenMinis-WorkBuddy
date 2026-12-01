@@ -504,6 +504,7 @@
 		E5VCTR001 /* VoiceCorrectionTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5VCTR002 /* VoiceCorrectionTrace.swift */; };
 		E5VIC0001 /* VoiceInputCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5VIC0011 /* VoiceInputCapture.swift */; };
 		E5VMA0001 /* AIChatViewModel+Attachments.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5VMA0011 /* AIChatViewModel+Attachments.swift */; };
+		E5DP0001 /* DocumentPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5DP0011 /* DocumentPicker.swift */; };
 		E5VMA0002 /* AIChatViewModel+SlashCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5VMA0012 /* AIChatViewModel+SlashCommands.swift */; };
 		E5VMA0003 /* AIChatViewModel+MentionMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5VMA0013 /* AIChatViewModel+MentionMenu.swift */; };
 		E5VMA0004 /* AIChatViewModel+TitleGeneration.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5VMA0014 /* AIChatViewModel+TitleGeneration.swift */; };
@@ -1335,6 +1336,7 @@
 		E5VCTR002 /* VoiceCorrectionTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCorrectionTrace.swift; sourceTree = "<group>"; };
 		E5VIC0011 /* VoiceInputCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceInputCapture.swift; sourceTree = "<group>"; };
 		E5VMA0011 /* AIChatViewModel+Attachments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIChatViewModel+Attachments.swift"; sourceTree = "<group>"; };
+		E5DP0011 /* DocumentPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentPicker.swift; sourceTree = "<group>"; };
 		E5VMA0012 /* AIChatViewModel+SlashCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIChatViewModel+SlashCommands.swift"; sourceTree = "<group>"; };
 		E5VMA0013 /* AIChatViewModel+MentionMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIChatViewModel+MentionMenu.swift"; sourceTree = "<group>"; };
 		E5VMA0014 /* AIChatViewModel+TitleGeneration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIChatViewModel+TitleGeneration.swift"; sourceTree = "<group>"; };
@@ -2354,6 +2356,7 @@
 			children = (
 				E53000011 /* AIChatViewModel.swift */,
 				E5VMA0011 /* AIChatViewModel+Attachments.swift */,
+				E5DP0011 /* DocumentPicker.swift */,
 				E5VMA0012 /* AIChatViewModel+SlashCommands.swift */,
 				E5VMA0013 /* AIChatViewModel+MentionMenu.swift */,
 				E5VMA0014 /* AIChatViewModel+TitleGeneration.swift */,
@@ -3179,6 +3182,7 @@
 				E52000009 /* AnthropicModelsAPI.swift in Sources */,
 				E53000001 /* AIChatViewModel.swift in Sources */,
 				E5VMA0001 /* AIChatViewModel+Attachments.swift in Sources */,
+				E5DP0001 /* DocumentPicker.swift in Sources */,
 				E5VMA0002 /* AIChatViewModel+SlashCommands.swift in Sources */,
 				E5VMA0003 /* AIChatViewModel+MentionMenu.swift in Sources */,
 				E5VMA0004 /* AIChatViewModel+TitleGeneration.swift in Sources */,

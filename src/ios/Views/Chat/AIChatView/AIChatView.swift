@@ -1314,19 +1314,19 @@ struct AIChatView: View {
                 }
             }
         }
-        .fileImporter(
-            isPresented: $showDocumentPicker,
-            allowedContentTypes: [.image, .pdf, .plainText, .json, .sourceCode, .presentation, .spreadsheet, .data],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                minisLogger.info("fileImporter returned \(urls.count) urls: \(urls.map { $0.path })")
+        // [T-trollstore-file-import] `.fileImporter` is replaced by a picker
+        // opened with asCopy: true: its security-scoped URLs cannot be
+        // resolved on this build (Cocoa 257), so the callback never got a
+        // usable file. The copy-mode picker hands back plain temp-dir files.
+        .sheet(isPresented: $showDocumentPicker) {
+            DocumentPicker { urls in
+                showDocumentPicker = false
+                minisLogger.info("documentPicker (copy mode) returned \(urls.count) urls: \(urls.map { $0.path })")
                 for url in urls {
                     vm.addFileAttachment(from: url)
                 }
-            case .failure(let error):
-                minisLogger.error("File import failed: \(error.localizedDescription)")
+            } onCancel: {
+                showDocumentPicker = false
             }
         }
         // [T-minisurl-wrong-active-session] A draft opened from the UI has
