@@ -305,3 +305,23 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # [T-release-prune] Keep only the newest KEEP releases: every build
+      # ships an ~85 MB IPA, and the old ones are never downloaded again.
+      # Runs after the new release exists, so a failure here never costs a
+      # build.
+      - name: Prune old releases
+        if: env.FULL_VERSION != ''
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP: "2"
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[('"$KEEP"'):] | .[].tagName' \
+          | while read -r tag; do
+              [ -n "$tag" ] || continue
+              echo "prune: $tag"
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+            done
