@@ -23,18 +23,20 @@ jobs:
     steps:
       - id: pick
         run: |
-          # Busy window in UTC: weekends are quiet, so they use arm64.
+          # Busy window, said plainly: 16:00-23:00 Beijing time on weekdays,
+          # which is 08:00-15:00 UTC. Outside it — including all weekend —
+          # the fast arm64 image gets picked.
           dow=$(date -u +%u)   # 1=Mon .. 7=Sun
           hour=$(date -u +%H)
           if [ "$dow" -ge 6 ]; then
             label=macos-15
             why="weekend"
-          elif [ "$hour" -ge 8 ] && [ "$hour" -lt 20 ]; then
+          elif [ "$hour" -ge 8 ] && [ "$hour" -lt 15 ]; then
             label=macos-15-intel
-            why="weekday peak ($hour UTC)"
+            why="weekday 16:00-23:00 Beijing ($hour UTC)"
           else
             label=macos-15
-            why="weekday off-peak ($hour UTC)"
+            why="weekday outside the busy window ($hour UTC)"
           fi
           echo "label=$label" >> "$GITHUB_OUTPUT"
           echo "::notice title=runner::${label} — ${why}"
