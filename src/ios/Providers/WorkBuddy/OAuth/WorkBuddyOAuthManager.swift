@@ -231,6 +231,138 @@ final class WorkBuddyOAuthManager: NSObject, ObservableObject {
         guard let n = value as? NSNumber else { return nil }
         return Date().addingTimeInterval(n.doubleValue)
     }
+
+    // MARK: - Client login (phone + SMS)
+
+    /// [T-workbuddy-client-login] Signing in the way the WorkBuddy client does,
+    /// in one SMS, without a browser. Verified against the live service with
+    /// the probes in Tests/wbprobe*.m; the chain is:
+    ///
+    ///   1. POST /v2/plugin/auth/state?platform=workbuddy      → state
+    ///   2. GET  /auth-v2/realms/copilot/signin/oneid/login
+    ///           ?platform=workbuddy&state=<state>             → session_state
+    ///   3. POST /auth-v2/realms/copilot/signin/phone/sms
+    ///           {session_state, state, phone}                 → status ok
+    ///   4. POST /auth-v2/realms/copilot/signin/phone/verify
+    ///           {session_state, state, phone, sms_code}       → ticket
+    ///   5. GET  /auth-v2/realms/copilot/signin/finalize
+    ///           ?ticket=<ticket>&response_type=token
+    ///           &session_state=<session_state>                → access_token
+    ///
+    /// Step 5 is the one no document mentions: the plugin token endpoint
+    /// (/v2/plugin/auth/token?state=) keeps answering 11217 "login ing" after
+    /// an SMS login, because auth-v2 signs its own session — the ticket has to
+    /// be finalized there. Each auth-v2 GET mints a NEW session_state, so the
+    /// value from step 2 must be carried through steps 3-5 unchanged.
+    ///
+    /// The headers are the plain ones the working implementation sends: no CLI
+    /// user-agent, no X-No-Authorization. auth-v2 identifies the attempt by
+    /// session_state/ticket alone.
+
+    struct ClientLoginSession {
+        let state: String
+        let sessionState: String
+    }
+
+    private static let authHost = "https://www.workbuddy.cn/auth-v2/realms/copilot"
+
+    /// Step 1 + 2: open a login state and its auth-v2 session.
+    func beginClientLogin() async throws -> ClientLoginSession {
+        var stateReq = URLRequest(url: URL(string: apiHost + "/v2/plugin/auth/state?platform=workbuddy")!)
+        stateReq.httpMethod = "POST"
+        stateReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        stateReq.setValue("application/json", forHTTPHeaderField: "Accept")
+        stateReq.setValue("WorkBuddy", forHTTPHeaderField: "User-Agent")
+        stateReq.httpBody = Data("{}".utf8)
+        let (stateData, _) = try await URLSession.shared.data(for: stateReq)
+        let stateJSON = try? JSONSerialization.jsonObject(with: stateData) as? [String: Any]
+        guard let state = (stateJSON?["data"] as? [String: Any])?["state"] as? String, !state.isEmpty else {
+            throw LLMError.invalidAPIKey(detail: "WorkBuddy：登录状态申请失败")
+        }
+
+        var sessionReq = URLRequest(url: URL(string:
+            "\(Self.authHost)/signin/oneid/login?platform=workbuddy&state=\(state)")!)
+        sessionReq.setValue("application/json", forHTTPHeaderField: "Accept")
+        sessionReq.setValue("https://www.workbuddy.cn", forHTTPHeaderField: "Origin")
+        sessionReq.setValue("https://www.workbuddy.cn/login", forHTTPHeaderField: "Referer")
+        let (sessionData, _) = try await URLSession.shared.data(for: sessionReq)
+        let sessionJSON = try? JSONSerialization.jsonObject(with: sessionData) as? [String: Any]
+        guard let sessionState = sessionJSON?["session_state"] as? String, !sessionState.isEmpty else {
+            throw LLMError.invalidAPIKey(detail: "WorkBuddy：登录会话建立失败")
+        }
+        return ClientLoginSession(state: state, sessionState: sessionState)
+    }
+
+    /// Step 3: ask for the SMS code.
+    func sendClientLoginCode(phone: String, session: ClientLoginSession) async throws {
+        let body: [String: String] = [
+            "session_state": session.sessionState,
+            "state": session.state,
+            "phone": phone,
+        ]
+        let json = try await postAuth("/signin/phone/sms", body: body)
+        let status = json["status"] as? String ?? "ok"
+        guard status == "ok" else {
+            let why = (json["error_description"] as? String) ?? (json["error"] as? String) ?? status
+            throw LLMError.invalidAPIKey(detail: "WorkBuddy：验证码没有发出去（\(why)）")
+        }
+    }
+
+    /// Step 4 + 5: redeem the code and finish the sign-in, returning the access
+    /// token and its expiry.
+    func finishClientLogin(code: String, phone: String, session: ClientLoginSession) async throws -> WorkBuddyTokenStorage {
+        let verifyJSON = try await postAuth("/signin/phone/verify", body: [
+            "session_state": session.sessionState,
+            "state": session.state,
+            "phone": phone,
+            "sms_code": code,
+        ])
+        guard let ticket = verifyJSON["ticket"] as? String, !ticket.isEmpty else {
+            let why = (verifyJSON["error_description"] as? String)
+                ?? (verifyJSON["error"] as? String)
+                ?? (verifyJSON["status"] as? String)
+                ?? "验证码没有通过"
+            throw LLMError.invalidAPIKey(detail: "WorkBuddy：\(why)")
+        }
+
+        // Step 5: the finalize call that no document lists.
+        var comps = URLComponents(string: "\(Self.authHost)/signin/finalize")!
+        comps.queryItems = [
+            URLQueryItem(name: "ticket", value: ticket),
+            URLQueryItem(name: "response_type", value: "token"),
+            URLQueryItem(name: "session_state", value: session.sessionState),
+        ]
+        var req = URLRequest(url: comps.url!)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("WorkBuddy", forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        guard let access = json["access_token"] as? String ?? json["accessToken"] as? String, !access.isEmpty else {
+            throw LLMError.invalidAPIKey(detail: "WorkBuddy：登录没有完成（未返回令牌）")
+        }
+        return WorkBuddyTokenStorage(
+            accessToken: access,
+            refreshToken: json["refresh_token"] as? String ?? json["refreshToken"] as? String,
+            expireDate: Self.date(fromExpiresIn: json["expires_in"] ?? json["expiresIn"]),
+            refreshExpireDate: Self.date(fromExpiresIn: json["refresh_expires_in"] ?? json["refreshExpiresIn"])
+        )
+    }
+
+    /// POSTs a JSON body to an auth-v2 path and returns its JSON object. The
+    /// identity service reports refusals with errno/error_description, so the
+    /// HTTP status alone is not enough to tell success from failure.
+    private func postAuth(_ path: String, body: [String: String]) async throws -> [String: Any] {
+        var req = URLRequest(url: URL(string: Self.authHost + path)!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 20
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("https://www.workbuddy.cn", forHTTPHeaderField: "Origin")
+        req.setValue("https://www.workbuddy.cn/login", forHTTPHeaderField: "Referer")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
 }
 
 /// [T-workbuddy-any-browser] Login sheet: shows the login link, offers copy
@@ -248,72 +380,31 @@ struct WorkBuddyLoginSheet: View {
     @State private var copied = false
     @State private var showInAppBrowser = false
     @State private var pollTask: Task<Void, Never>?
+    // [T-workbuddy-client-login] Phone + SMS sign-in, added beside the link
+    // flow (which stays exactly as it was).
+    @State private var mode = 1
+    @State private var clientSession: WorkBuddyOAuthManager.ClientLoginSession?
+    @State private var phone = ""
+    @State private var code = ""
+    @State private var codeSent = false
+    @State private var secondsLeft = 0
+    @State private var clientBusy = false
+    @State private var clientStatus = "填手机号，点「发送验证码」"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationView {
             VStack(alignment: .leading, spacing: 16) {
-                if let s = session {
-                    Text("登录 WorkBuddy / CodeBuddy")
-                        .font(.headline)
-                    Text("1. 点「在 Minis 内打开登录页」，在弹出的页面完成手机号验证码登录")
-                        .font(.subheadline)
-                    Text("2. 登录成功后自动回到这里，进入下一步")
-                        .font(.subheadline)
-                    Text("（也可以复制链接到电脑或其他手机完成登录，效果相同）")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                Picker("登录方式", selection: $mode) {
+                    Text("链接登录").tag(0)
+                    Text("客户端登录").tag(1)
+                }
+                .pickerStyle(.segmented)
 
-                    Text(s.url.absoluteString)
-                        .font(.system(size: 11, design: .monospaced))
-                        .textSelection(.enabled)
-                        .padding(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(.systemFill), in: RoundedRectangle(cornerRadius: 8))
-
-                    Button {
-                        UIPasteboard.general.string = s.url.absoluteString
-                        copied = true
-                    } label: {
-                        Label(copied ? "已复制" : "复制登录链接",
-                              systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        showInAppBrowser = true
-                    } label: {
-                        Label("在 Minis 内打开登录页", systemImage: "safari")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    if let failure {
-                        Text(failure)
-                            .font(.footnote)
-                            .foregroundColor(.red)
-                        Button("重试") { if let s = session { startPolling(state: s.state) } }
-                            .buttonStyle(.borderedProminent)
-                    } else {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text(statusText)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                } else if let failure {
-                    Text(failure)
-                        .font(.footnote)
-                        .foregroundColor(.red)
-                    Button("重试") { begin() }
-                        .buttonStyle(.borderedProminent)
+                if mode == 0 {
+                    linkFlow
                 } else {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text(statusText)
-                    }
+                    clientFlow
                 }
                 Spacer()
             }
@@ -340,8 +431,213 @@ struct WorkBuddyLoginSheet: View {
                 WorkBuddyInAppBrowser(url: s.url)
             }
         }
-        .onAppear(perform: begin)
+        .onChange(of: mode) { newMode in
+            if newMode == 1 {
+                pollTask?.cancel()
+                beginClient()
+            } else {
+                begin()
+            }
+        }
+        .onAppear {
+            if mode == 1 { beginClient() } else { begin() }
+        }
         .onDisappear { pollTask?.cancel() }
+    }
+
+    // MARK: - Client login flow
+
+    @ViewBuilder
+    private var clientFlow: some View {
+        Text("用 WorkBuddy 客户端的方式登录：一条短信验证码即可，不需要打开浏览器。之后靠令牌自动续期，不用再收。")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+
+        TextField("手机号", text: $phone)
+            .keyboardType(.numberPad)
+            .textContentType(.telephoneNumber)
+            .textFieldStyle(.roundedBorder)
+
+        HStack(spacing: 12) {
+            Button {
+                requestCode()
+            } label: {
+                Text(secondsLeft > 0 ? "\(secondsLeft) 秒后可重发" : "发送验证码")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(clientBusy || secondsLeft > 0 || phone.trimmingCharacters(in: .whitespaces).count < 5)
+
+            TextField("验证码", text: $code)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 110)
+        }
+
+        Button {
+            submitCode()
+        } label: {
+            Label("登录", systemImage: "arrow.right.circle.fill")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(clientBusy || code.count == 0)
+
+        HStack(spacing: 8) {
+            if clientBusy { ProgressView() }
+            Text(clientStatus)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+
+        if let failure {
+            Text(failure)
+                .font(.footnote)
+                .foregroundColor(.red)
+        }
+    }
+
+    private func beginClient() {
+        failure = nil
+        codeSent = false
+        clientBusy = true
+        clientStatus = "正在申请登录状态…"
+        Task {
+            do {
+                let s = try await WorkBuddyOAuthManager.shared.beginClientLogin()
+                clientSession = s
+                clientBusy = false
+                clientStatus = "填手机号，点「发送验证码」"
+            } catch {
+                clientBusy = false
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func requestCode() {
+        guard let s = clientSession else {
+            beginClient()
+            return
+        }
+        let number = phone.trimmingCharacters(in: .whitespaces)
+        clientBusy = true
+        clientStatus = "正在发送…"
+        failure = nil
+        Task {
+            do {
+                try await WorkBuddyOAuthManager.shared.sendClientLoginCode(phone: number, session: s)
+                clientBusy = false
+                codeSent = true
+                clientStatus = "验证码已发送"
+                secondsLeft = 60
+                while secondsLeft > 0 {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    secondsLeft -= 1
+                }
+            } catch {
+                clientBusy = false
+                failure = error.localizedDescription
+                clientStatus = "填手机号，点「发送验证码」"
+            }
+        }
+    }
+
+    private func submitCode() {
+        guard let s = clientSession else {
+            failure = "登录状态已过期，请重新发送验证码"
+            beginClient()
+            return
+        }
+        let number = phone.trimmingCharacters(in: .whitespaces)
+        let entered = code.trimmingCharacters(in: .whitespaces)
+        clientBusy = true
+        clientStatus = "正在验证…"
+        failure = nil
+        Task {
+            do {
+                let storage = try await WorkBuddyOAuthManager.shared
+                    .finishClientLogin(code: entered, phone: number, session: s)
+                WorkBuddyOAuthManager.shared.saveLogin(storage, instanceId: instanceId)
+                clientBusy = false
+                clientStatus = "登录成功"
+                dismiss()
+                onResult(true)
+            } catch {
+                clientBusy = false
+                failure = error.localizedDescription
+                clientStatus = "验证码没有通过，可以再试一次"
+            }
+        }
+    }
+
+    // MARK: - Link flow (unchanged behaviour)
+
+    @ViewBuilder
+    private var linkFlow: some View {
+        if let s = session {
+            Text("登录 WorkBuddy / CodeBuddy")
+                .font(.headline)
+            Text("1. 点「在 Minis 内打开登录页」，在弹出的页面完成手机号验证码登录")
+                .font(.subheadline)
+            Text("2. 登录成功后自动回到这里，进入下一步")
+                .font(.subheadline)
+            Text("（也可以复制链接到电脑或其他手机完成登录，效果相同）")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            Text(s.url.absoluteString)
+                .font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.systemFill), in: RoundedRectangle(cornerRadius: 8))
+
+            Button {
+                UIPasteboard.general.string = s.url.absoluteString
+                copied = true
+            } label: {
+                Label(copied ? "已复制" : "复制登录链接",
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+
+            Button {
+                showInAppBrowser = true
+            } label: {
+                Label("在 Minis 内打开登录页", systemImage: "safari")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+
+            if let failure {
+                Text(failure)
+                    .font(.footnote)
+                    .foregroundColor(.red)
+                Button("重试") { startPolling(state: s.state) }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(statusText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } else if let failure {
+            Text(failure)
+                .font(.footnote)
+                .foregroundColor(.red)
+            Button("重试") { begin() }
+                .buttonStyle(.borderedProminent)
+        } else {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(statusText)
+            }
+        }
     }
 
     private func begin() {
