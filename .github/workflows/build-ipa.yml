@@ -6,15 +6,42 @@ on:
   workflow_dispatch:
 
 jobs:
+  # [T-runner-capacity-schedule] Pick the macOS image by UTC hour instead of
+  # by hand. The arm64 pool (macos-15) is fast — ~25-30 minutes — but on
+  # weekdays 08:00-20:00 UTC it is saturated: run 57 sat queued for 15 minutes
+  # and was then cancelled with "The job was not acquired by Runner of type
+  # hosted", never compiling anything. Intel (macos-15-intel) is slower
+  # (~28-45 minutes) but actually gets scheduled.
+  #
+  # This job only computes the label, so it takes a second and cannot queue.
+  # Change the windows below if the busy hours move; a push outside them gets
+  # the fast image, one inside them gets Intel.
+  pick-runner:
+    runs-on: ubuntu-latest
+    outputs:
+      label: ${{ steps.pick.outputs.label }}
+    steps:
+      - id: pick
+        run: |
+          # Busy window in UTC: weekends are quiet, so they use arm64.
+          dow=$(date -u +%u)   # 1=Mon .. 7=Sun
+          hour=$(date -u +%H)
+          if [ "$dow" -ge 6 ]; then
+            label=macos-15
+            why="weekend"
+          elif [ "$hour" -ge 8 ] && [ "$hour" -lt 20 ]; then
+            label=macos-15-intel
+            why="weekday peak ($hour UTC)"
+          else
+            label=macos-15
+            why="weekday off-peak ($hour UTC)"
+          fi
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "::notice title=runner::${label} — ${why}"
+
   build:
-    # [T-runner-capacity] Intel was the workaround for the 2026-11-30
-    # afternoon arm64 saturation (runs 37-39). Next morning the arm64 pool
-    # was free again and run 56 built there in ~26 minutes. Run 57 (2026-12-01
-    # 16:14) sat queued 15 minutes and was then cancelled outright --
-    # "The job was not acquired by Runner of type hosted" -- so the arm64
-    # pool is saturated again. Intel is slower but actually gets scheduled;
-    # switch back to macos-15 once the arm64 pool frees up.
-    runs-on: macos-15-intel
+    needs: pick-runner
+    runs-on: ${{ needs.pick-runner.outputs.label }}
     timeout-minutes: 300
     permissions:
       contents: write
